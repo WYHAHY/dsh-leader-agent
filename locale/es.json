@@ -4,6 +4,8 @@
     "description": "Usted decide; el Leader impulsa: divide el trabajo, lo asigna, sigue a cada worker hasta el final y coordina la revisión. Cada tarea acaba en un tablero de proyecto."
   },
   "ui": {
+    "board.child.badge": "Subtarea",
+    "board.children.toggle": "Mostrar u ocultar subtareas",
     "board.delete.title": "Eliminar tarjeta",
     "board.done": "Hecho",
     "board.empty.doneHintNamed": "Todas las tarjetas de «{project}» están hechas",
@@ -40,6 +42,7 @@
     "board.state.empty": "Sin asignar",
     "board.state.idle": "Inactivo",
     "board.state.none": "Sin señal",
+    "board.state.ready": "Listo para aceptar",
     "board.state.running": "En ejecución",
     "board.state.unknown": "Desconocido",
     "board.state.unread": "Sin leer",
@@ -236,8 +239,8 @@
     "settings.autoResume.invalid": "Introduce un número entero entre {min} y {max}.",
     "settings.autoResume.loadFailed": "No se pudo leer la configuración: {message}",
     "settings.autoResume.retry": "Reintentar",
-    "settings.autoResume.saved": "Guardado",
     "settings.autoResume.saveFailed": "No se pudo guardar: {message}",
+    "settings.autoResume.saved": "Guardado",
     "settings.autoResume.title": "Reanudación automática",
     "settings.autoResume.unit": "veces",
     "slot.dev": "Desarrollo",

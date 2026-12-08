@@ -1985,6 +1985,40 @@ test('spawn_worker 带卡时拒绝已关闭或已归档的卡，不建会话', a
   }
 })
 
+test('spawn_worker 拒绝把含直接子卡的父卡绑给 worker，不建会话', async () => {
+  const fixture = createFixture()
+  const home = await makeTempDir('dsh-leader-agent-dispatch-')
+  try {
+    const cards = createCardStore({ home })
+    const dispatcher = makeDispatcher({
+      ctx: fixture.ctx,
+      store: createNotificationStore({ home }),
+      workers: fixture.workers,
+      bindCardSlot: (input) => cards.bindSlot(input),
+      getCard: (cardId) => cards.get(cardId),
+      listCards: () => cards.list(),
+      resolveProject: async () => ({ id: 'project-a' }),
+    })
+    const parent = await cards.create({ title: '父卡', projectId: 'project-a' })
+    await cards.create({ title: '子卡', parentId: parent.id, projectId: 'project-a' })
+
+    await assert.rejects(
+      () => dispatcher.dispatch({
+        parent: createParent('parent-a', fixture.delivered),
+        name: '实现派工',
+        cardId: parent.id,
+        slot: 'dev',
+        signal: new AbortController().signal,
+      }),
+      /父卡是聚合容器、不直接派工/,
+    )
+    // 门禁在建会话之前：没有 worker，也没有绑定。
+    assert.equal(fixture.spawned.length, 0)
+    assert.equal((await cards.get(parent.id)).slots, undefined)
+  } finally {
+  }
+})
+
 test('绑定失败回滚时不做呈现：不改标题、不挂工作区', async () => {
   const fixture = createFixture()
   const home = await makeTempDir('dsh-leader-agent-dispatch-')

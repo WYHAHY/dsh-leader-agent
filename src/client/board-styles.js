@@ -48,33 +48,29 @@ const STYLE_TEXT = `
   gap: 8px;
 }
 
-/* 卡面：宿主行内卡片材质——bg-layer-2 底 + elevation-stroke 发丝描边，
-   hover 换描边档并升到 panel 投影。与 client-ui-agent-team 的成员卡同构：
-   重绑 stroke 色而不叠 border——中性 border 配 elevation 阴影被宿主
-   ui-theme 的 elevation spec 拒绝。静态取 l3 而不是成员卡的 l2：看板卡在
-   浅色 sidebar 上独自立着，没有弹出面板的暗底衬着，l2 在 1x 屏读不出边界。 */
+/* 卡面：与 Telov 看板同构的紧凑卡——0.5px 中性描边 + 12px 圆角 + layer-2 底，
+   hover 换描边档并升到 panel 投影。不叠两条中性 border：描边就是唯一的边界。 */
 .dsh-leader-agent-board-card {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  border: 0;
-  border-radius: var(--dsw-radius-lg);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
   padding: 10px 12px;
   background: var(--dsw-alias-bg-layer-2);
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l3);
-  box-shadow: var(--dsw-elevation-stroke);
   text-align: left;
   color: inherit;
   font: inherit;
   cursor: pointer;
   transition:
+    border-color var(--ds-transition-duration) var(--ds-ease-in-out),
     box-shadow var(--ds-transition-duration) var(--ds-ease-in-out),
     background-color var(--ds-transition-duration) var(--ds-ease-in-out);
 }
 
 @media (hover: hover) {
   .dsh-leader-agent-board-card:hover {
-    --dsw-elevation-stroke-color: var(--dsw-alias-border-l4);
+    border-color: var(--dsw-alias-border-l4);
     box-shadow: var(--dsw-elevation-panel);
   }
 }
@@ -93,7 +89,7 @@ const STYLE_TEXT = `
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .dsh-leader-agent-board-card-id {
@@ -132,6 +128,15 @@ ${signalStyleText('dsh-leader-agent-board-signal')}
   opacity: 1;
 }
 
+/* 父卡待验收：全部直接子卡 done，父卡本身还没被 leader 置 done。空心绿点
+   与完成态的实心 violet 区分——这是「该你验收了」，不是「已交付」 */
+.dsh-leader-agent-board-signal-ready {
+  --dsh-leader-agent-board-signal-tone: var(--dsw-alias-state-success-primary);
+  background: transparent;
+  border: 1px solid var(--dsw-alias-state-success-primary);
+  opacity: 1;
+}
+
 /* 未派工与状态未知共用虚线圈：两者都不谎称空闲，形状上与实心档区分 */
 .dsh-leader-agent-board-signal-unknown,
 .dsh-leader-agent-board-signal-none {
@@ -155,10 +160,10 @@ ${signalStyleText('dsh-leader-agent-board-signal')}
 .dsh-leader-agent-board-card-number {
   flex: none;
   font-family: var(--ds-font-family-code);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 10px;
+  line-height: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* 分类：只读元信息用纯文本，不加填充块、圆角或图标——填充块会被读成按钮，
@@ -166,23 +171,23 @@ ${signalStyleText('dsh-leader-agent-board-signal')}
    撑宽头部：编号与信号灯都不该被分类挤走 */
 .dsh-leader-agent-board-card-kind {
   min-width: 0;
-  max-width: 140px;
+  max-width: 120px;
   overflow: hidden;
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--dsw-alias-label-caption);
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--dsw-alias-label-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .dsh-leader-agent-board-card-kind-separator {
   flex: none;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 10px;
+  line-height: 12px;
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* 标题固定单行：行高恒定，rail 的行中心与整卡高度不随标题长度变；长标题用
+/* 标题最多两行：行高恒定，rail 的行中心与整卡高度不随标题长度变；长标题用
    省略号收尾，完整文本在 title 属性里悬停可读。左缘与下方链接/会话一致。
    medium 而非 semibold——信号灯与状态色已承担强调 */
 .dsh-leader-agent-board-card-title {
@@ -322,6 +327,178 @@ ${signalStyleText('dsh-leader-agent-board-signal')}
   border-top: 0.5px solid var(--dsw-alias-border-l3);
 }
 
+/* 父卡容器：白卡材质在外层，头部不再套第二层卡面。hover 抬整卡阴影，不染标题区——
+   只染头部会与浅灰子卡区拼出「亮一块暗一块」的接缝。 */
+.dsh-leader-agent-board-card-parent {
+  box-sizing: border-box;
+  width: 100%;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: none;
+  transition:
+    border-color var(--ds-transition-duration) var(--ds-ease-in-out),
+    box-shadow var(--ds-transition-duration) var(--ds-ease-in-out),
+    background-color var(--ds-transition-duration) var(--ds-ease-in-out);
+}
+
+@media (hover: hover) {
+  .dsh-leader-agent-board-card-parent:hover {
+    border-color: var(--dsw-alias-border-l4);
+    box-shadow: var(--dsw-elevation-panel);
+  }
+}
+
+/* 父卡头部：材质由外层容器提供，这里只留排版内边距 */
+.dsh-leader-agent-board-card-parent-head {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .dsh-leader-agent-board-card-parent-head:hover {
+    box-shadow: none;
+  }
+}
+
+/* 子卡块：容器内的浅灰块，与父卡白底形成一级层级；hover 只提亮块本身，
+   与父卡整卡抬阴影、done 行提亮构成卡 > 块 > 行三级反馈 */
+.dsh-leader-agent-board-card-child {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .dsh-leader-agent-board-card-child:hover {
+    background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+    box-shadow: none;
+  }
+}
+
+/* 子卡区：父卡头部之下、容器内边距之内；子卡之间 6px */
+.dsh-leader-agent-board-children {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+
+/* done 父卡展开区：左侧发丝线表达层级，子卡保持自己的灰块 */
+.dsh-leader-agent-board-children-done {
+  margin: 2px 0 4px 16px;
+  padding: 0 0 0 8px;
+  border-left: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+/* done 父卡：展开开关让出最左，父卡行本身仍是紧凑单行 */
+.dsh-leader-agent-board-card-done-parent {
+  display: flex;
+  flex-direction: column;
+}
+
+.dsh-leader-agent-board-card-done.dsh-leader-agent-board-card-done-parent-row {
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.dsh-leader-agent-board-card-done.dsh-leader-agent-board-card-done-child {
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
+}
+
+/* 子卡归属标识：行首折角承担层级，文字只给读屏；右上角留给状态与进度 */
+.dsh-leader-agent-board-card-child-mark {
+  flex: none;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+  opacity: 0.5;
+}
+
+.dsh-leader-agent-board-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 头部右端：进度 + 信号灯。两者都不进 Tab 序 */
+.dsh-leader-agent-board-card-head-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dsh-leader-agent-board-children-progress {
+  font-family: var(--ds-font-family-code);
+  font-size: 10px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* 子卡区展开开关：16px 方块，chevron 展开时转 90 度；不抢头部信号 */
+.dsh-leader-agent-board-children-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin-left: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-xs);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.dsh-leader-agent-board-children-toggle:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .dsh-leader-agent-board-children-toggle:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.dsh-leader-agent-board-children-chevron {
+  display: inline-flex;
+  transition: transform var(--ds-transition-duration) var(--ds-ease-in-out);
+}
+
+.dsh-leader-agent-board-children-chevron-open {
+  transform: rotate(90deg);
+}
+
+.dsh-leader-agent-board-card-done-children-toggle {
+  margin-left: 0;
+}
+
 /* 会话入口：状态点 + 角色名 + 方向箭头。hover 与键盘焦点给背景块并显示箭头；
    箭头取 link 色，表达「会跳走」，而状态色只留给状态点 */
 .dsh-leader-agent-board-slot {
@@ -337,7 +514,7 @@ ${signalStyleText('dsh-leader-agent-board-signal')}
   background: transparent;
   font-size: 11px;
   line-height: 20px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
 }
 
@@ -436,10 +613,10 @@ ${signalStyleText('dsh-leader-agent-board-signal')}
   box-sizing: border-box;
   gap: 8px;
   width: 100%;
-  border: 0;
-  border-radius: var(--dsw-radius-md);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
   padding: 6px 10px;
-  background: transparent;
+  background: var(--dsw-alias-bg-layer-2);
   text-align: left;
   color: inherit;
   font: inherit;
@@ -678,7 +855,7 @@ ${signalStyleText('dsh-leader-agent-board-signal')}
   font-size: 11px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* 分类与卡面头部同一套判据与形状：纯文本、不套容器 */

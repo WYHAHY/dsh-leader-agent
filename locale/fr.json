@@ -4,6 +4,8 @@
     "description": "Vous décidez ; le Leader pilote : il découpe le travail, le distribue, suit chaque worker jusqu'à la fin et organise la revue. Chaque tâche atterrit sur un tableau de projet."
   },
   "ui": {
+    "board.child.badge": "Sous-tâche",
+    "board.children.toggle": "Afficher ou masquer les sous-tâches",
     "board.delete.title": "Supprimer la carte",
     "board.done": "Terminé",
     "board.empty.doneHintNamed": "Toutes les cartes de « {project} » sont terminées",
@@ -40,6 +42,7 @@
     "board.state.empty": "Non attribué",
     "board.state.idle": "Inactif",
     "board.state.none": "Aucun signal",
+    "board.state.ready": "À valider",
     "board.state.running": "En cours d'exécution",
     "board.state.unknown": "Inconnu",
     "board.state.unread": "Non lu",
@@ -236,8 +239,8 @@
     "settings.autoResume.invalid": "Saisissez un nombre entier entre {min} et {max}.",
     "settings.autoResume.loadFailed": "Impossible de lire les réglages : {message}",
     "settings.autoResume.retry": "Réessayer",
-    "settings.autoResume.saved": "Enregistré",
     "settings.autoResume.saveFailed": "Échec de l'enregistrement : {message}",
+    "settings.autoResume.saved": "Enregistré",
     "settings.autoResume.title": "Reprise automatique",
     "settings.autoResume.unit": "fois",
     "slot.dev": "Développement",

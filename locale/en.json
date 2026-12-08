@@ -4,6 +4,8 @@
     "description": "You decide; the Leader drives: it splits the work, dispatches, follows every worker to done, and runs review — every task lands on a project board."
   },
   "ui": {
+    "board.child.badge": "Subtask",
+    "board.children.toggle": "Toggle subtasks",
     "board.delete.title": "Delete card",
     "board.done": "Done",
     "board.empty.doneHintNamed": "Every card in “{project}” is done",
@@ -40,6 +42,7 @@
     "board.state.empty": "Unassigned",
     "board.state.idle": "Idle",
     "board.state.none": "No signal",
+    "board.state.ready": "Ready to accept",
     "board.state.running": "Running",
     "board.state.unknown": "Unknown",
     "board.state.unread": "Unread",
@@ -236,8 +239,8 @@
     "settings.autoResume.invalid": "Enter a whole number between {min} and {max}.",
     "settings.autoResume.loadFailed": "Failed to read settings: {message}",
     "settings.autoResume.retry": "Retry",
-    "settings.autoResume.saved": "Saved",
     "settings.autoResume.saveFailed": "Failed to save: {message}",
+    "settings.autoResume.saved": "Saved",
     "settings.autoResume.title": "Auto-resume",
     "settings.autoResume.unit": "times",
     "slot.dev": "Dev",

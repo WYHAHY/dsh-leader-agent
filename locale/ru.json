@@ -4,6 +4,8 @@
     "description": "Вы решаете — Leader ведёт: разбивает работу, распределяет задачи, доводит каждого воркера до результата и организует ревью. Каждая задача попадает на доску проекта."
   },
   "ui": {
+    "board.child.badge": "Подзадача",
+    "board.children.toggle": "Показать или скрыть подзадачи",
     "board.delete.title": "Удалить карточку",
     "board.done": "Готово",
     "board.empty.doneHintNamed": "Все карточки в «{project}» выполнены",
@@ -40,6 +42,7 @@
     "board.state.empty": "Не назначено",
     "board.state.idle": "Бездействует",
     "board.state.none": "Нет сигнала",
+    "board.state.ready": "Готово к приёмке",
     "board.state.running": "Выполняется",
     "board.state.unknown": "Неизвестно",
     "board.state.unread": "Не прочитано",
@@ -236,8 +239,8 @@
     "settings.autoResume.invalid": "Введите целое число от {min} до {max}.",
     "settings.autoResume.loadFailed": "Не удалось прочитать настройки: {message}",
     "settings.autoResume.retry": "Повторить",
-    "settings.autoResume.saved": "Сохранено",
     "settings.autoResume.saveFailed": "Не удалось сохранить: {message}",
+    "settings.autoResume.saved": "Сохранено",
     "settings.autoResume.title": "Автопродолжение",
     "settings.autoResume.unit": "раз",
     "slot.dev": "Разработка",

@@ -4,6 +4,8 @@
     "description": "Você decide; o Leader conduz: divide o trabalho, distribui as tarefas, acompanha cada worker até a conclusão e organiza a revisão. Toda tarefa vai para um quadro de projeto."
   },
   "ui": {
+    "board.child.badge": "Subtarefa",
+    "board.children.toggle": "Mostrar ou ocultar subtarefas",
     "board.delete.title": "Excluir cartão",
     "board.done": "Concluído",
     "board.empty.doneHintNamed": "Todos os cartões de “{project}” foram concluídos",
@@ -40,6 +42,7 @@
     "board.state.empty": "Não atribuído",
     "board.state.idle": "Ocioso",
     "board.state.none": "Sem sinal",
+    "board.state.ready": "Pronto para aceitar",
     "board.state.running": "Em execução",
     "board.state.unknown": "Desconhecido",
     "board.state.unread": "Não lido",
@@ -236,8 +239,8 @@
     "settings.autoResume.invalid": "Digite um número inteiro entre {min} e {max}.",
     "settings.autoResume.loadFailed": "Falha ao ler as configurações: {message}",
     "settings.autoResume.retry": "Tentar novamente",
-    "settings.autoResume.saved": "Salvo",
     "settings.autoResume.saveFailed": "Falha ao salvar: {message}",
+    "settings.autoResume.saved": "Salvo",
     "settings.autoResume.title": "Retomada automática",
     "settings.autoResume.unit": "vezes",
     "slot.dev": "Desenvolvimento",

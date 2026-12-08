@@ -156,11 +156,12 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
      * @param {string} [input.kind] - 分类标签；省略表示未分类
      * @param {object[]} [input.links] - 链接条目
      * @param {object} [input.slots] - 槽位绑定
+     * @param {string} [input.parentId] - 父卡 id；只允许一层子任务
      * @param {string} [input.projectId] - 所属项目 id；宿主按调用方会话判定
      * @param {string} [input.createdBy] - 建卡会话 id
      * @returns {Promise<object>} 新建的卡片
      */
-    async create({ title, spec, kind, links, slots, projectId, createdBy }) {
+    async create({ title, spec, kind, links, slots, parentId, projectId, createdBy }) {
       return serialize(async () => {
         const store = await readStore(file, recoverFromCorruption, io)
         const now = clock()
@@ -174,10 +175,14 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
           status: 'active',
           ...links === undefined ? {} : { links },
           ...slots === undefined ? {} : { slots },
+          ...parentId === undefined ? {} : { parentId },
           ...projectId === undefined ? {} : { projectId },
           ...createdBy === undefined ? {} : { createdBy },
           createdAt: now,
           updatedAt: now,
+        }
+        if (parentId !== undefined) {
+          assertValidParent(store.cards, card, parentId, projectId)
         }
         store.counter = card.number
         store.cards.push(card)
@@ -199,6 +204,7 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
      * @param {object[]} [input.links] - 新链接条目（整体替换）
      * @param {object[]} [input.addLinks] - 追加的链接条目（按 id 合并，与 `links` 互斥）
      * @param {object} [input.slots] - 新槽位绑定
+     * @param {string | null} [input.parentId] - 父卡 id；null 解除父子关系，省略表示不动
      * @param {number} [input.sortOrder] - 手动排序序号
      * @returns {Promise<object>} 更新后的卡片
      */
@@ -212,6 +218,7 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
       links,
       addLinks,
       slots,
+      parentId,
       sortOrder,
     }) {
       return serialize(async () => {
@@ -234,6 +241,39 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
         }
         if (status !== undefined && !CARD_STATUSES.includes(status)) {
           throw new Error(`卡片状态非法：${String(status)}`)
+        }
+        const children = store.cards.filter((item) => item.parentId === id)
+        // parentId 三态：字符串设置/替换父卡、null 解除、不传不动。校验放在写入前，
+        // 与建卡共用同一套规则（同项目、一层子任务、父卡可接子任务）。
+        if (parentId !== undefined && parentId !== null) {
+          if (typeof parentId !== 'string' || parentId.trim() === '') {
+            throw new Error('卡片更新：parentId 必须是非空字符串或 null')
+          }
+          assertValidParent(store.cards, card, parentId.trim(), card.projectId)
+        }
+        // 完成父卡前必须全部直接子卡 done：归档子卡也算未完成，父卡不能假装验收。
+        if (status === 'done' && card.status !== 'done') {
+          assertChildrenDone(store.cards, card)
+        }
+        // 反向也收口：父卡已关闭时子卡不能单独重开，否则「done 父卡 + active 子卡」
+        // 会把看板投影成孤儿子卡，父子关系名存实亡。同次解除父子关系时按新关系判。
+        const nextParentId = parentId === null
+          ? undefined
+          : typeof parentId === 'string' ? parentId.trim() : card.parentId
+        if (status === 'active' && card.status === 'done' && typeof nextParentId === 'string') {
+          const parent = store.cards.find((item) => item.id === nextParentId)
+          if (parent !== undefined && parent.status !== 'active') {
+            throw new Error(
+              `父卡 #${parent.number} 已${parent.status === 'done' ? '完成' : '归档'}，子卡不能单独重开；请先 update_card 把父卡改回 active`,
+            )
+          }
+        }
+        // 父卡是聚合容器，不直接派工：含子卡的卡不能再挂执行者。新建子卡时父卡
+        // 已绑执行者的写路径也在这里拦住（见 assertValidParent）。
+        if (slots !== undefined && Object.keys(slots).length > 0 && children.length > 0) {
+          throw new Error(
+            `卡片 #${card.number} 含 ${children.length} 张直接子卡，父卡是聚合容器、不直接派工；请把执行者绑到具体子卡`,
+          )
         }
         // 释放只由状态变更触发：卡仍 active 时清掉某个角色会丢掉「谁在服务」，
         // 而这张卡之后还要靠槽位找回执行者；换人只能把该角色替换成新会话。
@@ -274,6 +314,10 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
         if (links !== undefined) next.links = links
         if (addLinks !== undefined) next.links = mergeLinks(card.links, addLinks)
         if (slots !== undefined) next.slots = slots
+        if (parentId !== undefined) {
+          if (parentId === null) delete next.parentId
+          else next.parentId = parentId.trim()
+        }
         if (sortOrder !== undefined) next.sortOrder = sortOrder
         if (status !== undefined && status !== card.status) {
           next.status = status
@@ -322,6 +366,11 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
         const store = await readStore(file, recoverFromCorruption, io)
         const index = store.cards.findIndex((item) => item.id === id)
         if (index === -1) return undefined
+        const kids = store.cards.filter((item) => item.parentId === id)
+        // 删除父卡不级联：子卡是执行单元，删父卡时静默删子卡会连产物与绑定一起丢掉。
+        if (kids.length > 0) {
+          throw new Error(`卡片含 ${kids.length} 张直接子卡，请先删除或移动子卡`)
+        }
         const [card] = store.cards.splice(index, 1)
         // counter 原样保留：删掉的编号不能被下一张卡复用（`@#n` 引用不能换人）。
         await writeStore(store)
@@ -351,6 +400,14 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
         const store = await readStore(file, recoverFromCorruption, io)
         const card = store.cards.find((item) => item.id === cardId)
         if (card === undefined) throw new Error(`卡片不存在：${cardId}`)
+        // 父卡是聚合容器，不直接派工。这条必须落在唯一绑卡入口上：派工、改卡、
+        // 建卡三条路径最终都走这里，漏一条就会给父卡挂上执行者。
+        const childCount = store.cards.filter((item) => item.parentId === cardId).length
+        if (childCount > 0) {
+          throw new Error(
+            `卡片 #${card.number} 含 ${childCount} 张直接子卡，父卡是聚合容器、不直接派工；请把 worker 绑到具体子卡`,
+          )
+        }
         // 关闭即释放执行者：绑定一个 done 卡会让它绕过投递门禁（门禁按 active
         // 过滤）、却仍然通过 cardIndex 继续给会话注入卡片事实。
         assertActiveForBinding(card, '绑执行者')
@@ -552,9 +609,20 @@ function rebuildIndexes(cards, slotTarget, cardTarget) {
   slotTarget.clear()
   cardTarget.clear()
   const ordered = [...cards].sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
+  const byId = new Map(cards.map((card) => [card.id, card]))
+  /** @type {Map<string, object[]>} */
+  const childrenByParent = new Map()
+  for (const card of ordered) {
+    if (typeof card?.parentId !== 'string' || card.parentId === '') continue
+    const list = childrenByParent.get(card.parentId) ?? []
+    list.push(card)
+    childrenByParent.set(card.parentId, list)
+  }
   for (const card of ordered) {
     const slots = card?.slots
     if (slots === null || typeof slots !== 'object' || Array.isArray(slots)) continue
+    const parent = typeof card.parentId === 'string' ? byId.get(card.parentId) : undefined
+    const children = childrenByParent.get(card.id) ?? []
     for (const [name, binding] of Object.entries(slots)) {
       if (binding === null || typeof binding !== 'object' || Array.isArray(binding)) continue
       const sessionId = binding.sessionId
@@ -570,11 +638,114 @@ function rebuildIndexes(cards, slotTarget, cardTarget) {
         revision: typeof card.revision === 'number' ? card.revision : 0,
         spec: typeof card.spec === 'string' ? card.spec : '',
         links: Array.isArray(card.links) ? card.links : [],
+        ...parent === undefined ? {} : { parent: cardRelationSummary(parent) },
+        children: children.map(cardRelationSummary),
       })
       cardTarget.set(sessionId, list)
     }
   }
 }
+
+/**
+ * 父子关系摘要：只给模型与提示词需要的身份字段，不带 spec / links。
+ *
+ * @param {object} card - 卡片
+ * @returns {{ cardId: string, number: number, title: string, status: string }} 摘要
+ */
+function cardRelationSummary(card) {
+  return {
+    cardId: String(card.id),
+    number: typeof card.number === 'number' ? card.number : 0,
+    title: String(card.title ?? ''),
+    status: String(card.status ?? 'active'),
+  }
+}
+
+/**
+ * 父卡引用校验：父卡存在、同项目、只支持一层子任务、父卡可接子任务。
+ *
+ * 「一层子任务」是产品规则，也是看板投影的下限：行投影、完成约束、派工门禁与
+ * 信号聚合都只覆盖一层，更深的卡会从看板消失。错误文本写给模型读——说清规则与
+ * 下一步改法，模型据此自己改正。
+ *
+ * @param {object[]} cards - 卡片库
+ * @param {object} card - 待写入的卡片（建卡时已有 id）
+ * @param {string} parentId - 目标父卡 id
+ * @param {string | undefined} projectId - 卡片所属项目
+ * @returns {void}
+ */
+function assertValidParent(cards, card, parentId, projectId) {
+  if (parentId === card.id) {
+    throw new Error(`卡片 #${card.number} 不能作为自己的父卡`)
+  }
+  const parent = cards.find((item) => item.id === parentId)
+  if (parent === undefined) throw new Error(`父卡不存在：${parentId}`)
+  if ((parent.projectId ?? '') !== (projectId ?? '')) {
+    throw new Error('父卡必须属于同一项目')
+  }
+  if (typeof parent.parentId === 'string' && parent.parentId !== '') {
+    // 存量数据可能已有环，这一支同时兜住「父卡是子卡」与「A→B→A」
+    if (parent.parentId === card.id) {
+      throw new Error(
+        `父子关系成环：${parentId} 的父卡链上已经包含 ${card.id}，已拒绝写入；请改用顶层卡作为 parentId`,
+      )
+    }
+    throw new Error(
+      `任务只支持一层子任务：${parentId} 本身已经挂在 ${parent.parentId} 下，不能当父卡。`
+      + `要在同一层建任务，请把 parentId 设为 ${parent.parentId}（或另一张没有父卡的卡）`,
+    )
+  }
+  const childCount = cards.filter((item) => item.parentId === card.id).length
+  if (childCount > 0) {
+    throw new Error(
+      `任务只支持一层子任务：${card.id} 已有 ${childCount} 张直接子卡，不能再挂到别的卡下。`
+      + '若确实要它成为子任务，请先把这些子卡的 parentId 改到目标父卡、或删除后再试',
+    )
+  }
+  if (parent.status !== 'active') {
+    throw new Error(
+      `父卡 #${parent.number} 已${parent.status === 'done' ? '完成' : '归档'}，不能再挂子任务；`
+      + '请先 update_card 把父卡改回 active，或改用另一张进行中的卡',
+    )
+  }
+  if (hasSlotBindings(parent)) {
+    throw new Error(
+      `卡片 #${parent.number} 已绑执行者，不能作为父卡：父卡是聚合容器、不直接派工。`
+      + '请先把执行者改派到子卡，或关闭卡片释放槽位',
+    )
+  }
+}
+
+/**
+ * 完成父卡前的子卡门禁：全部直接子卡必须 done。
+ *
+ * 归档是终态、不是完成，同样阻塞——父卡不能靠归档子卡假装验收。子卡全部 done
+ * 也不会自动完成父卡，验收仍是 leader 的显式动作。
+ *
+ * @param {object[]} cards - 卡片库
+ * @param {object} card - 待完成的父卡
+ * @returns {void}
+ */
+function assertChildrenDone(cards, card) {
+  const pending = cards.filter((item) => item.parentId === card.id && item.status !== 'done')
+  if (pending.length === 0) return
+  const labels = pending
+    .map((item) => (typeof item.number === 'number' ? `#${item.number}` : `「${item.title}」`))
+    .join('、')
+  throw new Error(`还有 ${pending.length} 张直接子卡未完成：${labels}；全部直接子卡 done 后才能完成父卡`)
+}
+
+/**
+ * 卡片是否有槽位绑定。
+ *
+ * @param {object} card - 卡片
+ * @returns {boolean} 是否已绑执行者
+ */
+function hasSlotBindings(card) {
+  const slots = card?.slots
+  return slots !== null && typeof slots === 'object' && !Array.isArray(slots) && Object.keys(slots).length > 0
+}
+
 
 /**
  * 写槽位绑定前的状态闸：只有 active 卡能挂执行者。

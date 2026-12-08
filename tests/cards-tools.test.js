@@ -1958,3 +1958,124 @@ test('关卡打标：极端卡号/超长槽位生成失败时只给 warning', as
   const result = await tool.execute({ id: 'card-1', status: 'done' }, { agent: { id: 'leader-1' } })
   assert.ok(result.warnings.some((warning) => warning.includes('工作标签生成失败')))
 })
+
+test('父子卡：建卡接受 parentId，查卡视图列出父卡与直接子卡', async () => {
+  const { home, tools } = await createTools()
+  try {
+    const parent = await tools.create_card.execute({ title: '大任务' }, exec)
+    const child = await tools.create_card.execute(
+      { title: '子任务 A', parentId: parent.card.id },
+      exec,
+    )
+    assert.equal(child.card.parentId, parent.card.id)
+
+    const listed = await tools.list_cards.execute({}, exec)
+    const text = tools.list_cards.output.render({}, listed)[0].text
+    assert.match(text, /children: #2 子任务 A\[active\]/)
+    assert.match(text, /parent: #1 大任务\[active\]/)
+
+    const single = await tools.list_cards.execute({ cardId: parent.card.id }, exec)
+    const detail = tools.list_cards.output.render({}, single)[0].text
+    assert.match(detail, /children: #2 子任务 A\[active\]/)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：update_card 三态设置、解除与非法值', async () => {
+  const { home, tools } = await createTools()
+  try {
+    const parent = await tools.create_card.execute({ title: '父' }, exec)
+    const child = await tools.create_card.execute({ title: '子' }, exec)
+
+    const attached = await tools.update_card.execute(
+      { id: child.card.id, parentId: parent.card.id },
+      exec,
+    )
+    assert.equal(attached.card.parentId, parent.card.id)
+
+    const detached = await tools.update_card.execute({ id: child.card.id, parentId: null }, exec)
+    assert.equal('parentId' in detached.card, false)
+
+    // 空串不是「解除」：解除有明确的 null，收下空串会让调用方以为写成功了
+    await assert.rejects(
+      () => tools.update_card.execute({ id: child.card.id, parentId: '  ' }, exec),
+      /parentId 必须是父卡 id 字符串或 null/,
+    )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：完成父卡被未完成子卡拦截，错误原样交给调用方', async () => {
+  const { home, tools } = await createTools()
+  try {
+    const parent = await tools.create_card.execute({ title: '父' }, exec)
+    await tools.create_card.execute({ title: '子', parentId: parent.card.id }, exec)
+    await assert.rejects(
+      () => tools.update_card.execute({ id: parent.card.id, status: 'done' }, exec),
+      /还有 1 张直接子卡未完成：#2/,
+    )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：worker 不能改 parentId', async () => {
+  const { home, tools } = await createTools(
+    undefined,
+    undefined,
+    {
+      isWorkerSession: (sessionId) => sessionId === 'worker-1',
+      cardBindingsOf: async () => [{ cardId: 'card-1', number: 1, title: '卡', status: 'active', slot: 'dev' }],
+    },
+  )
+  try {
+    const parent = await tools.create_card.execute({ title: '父' }, exec)
+    await assert.rejects(
+      () => tools.update_card.execute(
+        { id: parent.card.id, parentId: null },
+        { agent: { id: 'worker-1' }, signal: undefined },
+      ),
+      /worker 不能改父子关系/,
+    )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：read_card 输出直接父卡与直接子卡，并渲染到文本', async () => {
+  const { home, store, tools } = await createTools()
+  try {
+    const parent = await store.create({ title: '父' })
+    const child = await store.create({ title: '子', parentId: parent.id, slots: { dev: { sessionId: 'worker-1' } } })
+    const result = await tools.read_card.execute(
+      { cardId: child.id },
+      { agent: { id: 'worker-1' }, signal: undefined },
+    )
+    assert.equal(result.relations.parent.cardId, parent.id)
+    assert.deepEqual(result.relations.children, [])
+    const text = tools.read_card.output.render({}, result)[0].text
+    assert.match(text, /parent: #1 父\[active\]/)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('读卡关系摘要：悬空父卡与直接子卡都如实成行', async () => {
+  const { renderCardDetailText } = await import('../src/host/cards/card-list-view.js')
+  const specPage = { offset: 0, chars: 0, total: 0, hasMore: false }
+  const dangling = renderCardDetailText(
+    { id: 'c', number: 2, title: '子', status: 'active', parentId: 'gone' },
+    specPage,
+    { parentId: 'gone', children: [] },
+  )
+  assert.match(dangling, /parent: cardId=gone（父卡不存在）/)
+
+  const withChildren = renderCardDetailText(
+    { id: 'p', number: 1, title: '父', status: 'active' },
+    specPage,
+    { children: [{ cardId: 'c1', number: 2, title: '子一', status: 'active' }] },
+  )
+  assert.match(withChildren, /children: #2 子一\[active\]（cardId: c1）/)
+})

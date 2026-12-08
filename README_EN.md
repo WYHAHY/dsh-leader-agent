@@ -43,7 +43,7 @@ A leader / worker orchestration plugin for DeepSeek Harness (dsh): project tree,
 
 | | | |
 |---|---|---|
-| **Ten features in parallel** one worktree each, no overwrites; the Leader splits and dispatches instead of you babysitting | **See who is working** one board per project; each card shows its executors and live signal lights | **Take over any time** click a slot to jump into that worker's session and see where it is stuck |
+| **Ten features in parallel** one worktree each, no overwrites; the Leader splits and dispatches instead of you babysitting | **See who is working** one board per project; cards show executors and signals; all subtasks done before acceptance | **Take over any time** click a slot to jump into that worker's session and see where it is stuck |
 | **Pick a model per task** strong models for heavy work, fast ones for checks; ask `list_worker_models` for routes | **Many projects at once** one Leader per project; deleting a project keeps its folder and sessions | **Stalls surface** no report for 15 minutes triggers a patrol reminder with the card and last report |
 
 The board has two views: the **work list** (above, default) is one card per task with slot chips naming the executors; the **cinematic map** draws the same board as a trunk with branches, and only running branches light up. Switch under **Settings → Leader Agent → Task board**; the choice is stored per instance.

@@ -9,15 +9,15 @@
   "COORDINATOR.md": 75,
   "SLOTS.md": 5950,
   "SECURITY.md": 410,
-  "docs/architecture.md": 6320,
+  "docs/architecture.md": 6395,
   "docs/design-system.md": 5119,
-  "docs/limitations.md": 2440,
+  "docs/limitations.md": 2552,
   "docs/development.md": 3008,
   "docs/capability-gaps.md": {
     "ceiling": 18171,
     "minHeadroom": 10
   },
-  "docs/usage.md": 2250,
+  "docs/usage.md": 2361,
   "docs/getting-started.md": 2192,
   "docs/e2e-testing.md": 4740,
   "docs/release.md": 1542,

@@ -4,6 +4,8 @@
     "description": "Sie entscheiden; der Leader treibt voran: Er zerlegt die Arbeit, verteilt sie, begleitet jeden Worker bis zum Abschluss und organisiert das Review. Jede Aufgabe landet auf einem Projekt-Board."
   },
   "ui": {
+    "board.child.badge": "Unteraufgabe",
+    "board.children.toggle": "Unteraufgaben ein-/ausblenden",
     "board.delete.title": "Karte löschen",
     "board.done": "Erledigt",
     "board.empty.doneHintNamed": "Alle Karten in „{project}“ sind erledigt",
@@ -40,6 +42,7 @@
     "board.state.empty": "Nicht zugewiesen",
     "board.state.idle": "Inaktiv",
     "board.state.none": "Kein Signal",
+    "board.state.ready": "Zur Abnahme bereit",
     "board.state.running": "Läuft",
     "board.state.unknown": "Unbekannt",
     "board.state.unread": "Ungelesen",
@@ -236,8 +239,8 @@
     "settings.autoResume.invalid": "Gib eine ganze Zahl zwischen {min} und {max} ein.",
     "settings.autoResume.loadFailed": "Einstellungen konnten nicht gelesen werden: {message}",
     "settings.autoResume.retry": "Erneut versuchen",
-    "settings.autoResume.saved": "Gespeichert",
     "settings.autoResume.saveFailed": "Speichern fehlgeschlagen: {message}",
+    "settings.autoResume.saved": "Gespeichert",
     "settings.autoResume.title": "Automatische Fortsetzung",
     "settings.autoResume.unit": "Mal",
     "slot.dev": "Entwicklung",

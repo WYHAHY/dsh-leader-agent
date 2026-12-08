@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -630,6 +630,247 @@ test('分类落盘：建卡写入，改卡可换可清，清除后字段消失',
     const renamed = await store.update({ id: card.id, title: '新标题' })
     assert.equal('kind' in renamed, false)
     assert.equal(renamed.title, '新标题')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：建子卡落 parentId，子卡列表反向派生', async () => {
+  const { store, home } = await createStore()
+  try {
+    const parent = await store.create({ title: '父任务', projectId: 'p1' })
+    const child = await store.create({ title: '子任务', parentId: parent.id, projectId: 'p1' })
+    assert.equal(child.parentId, parent.id)
+    const all = await store.list({ projectId: 'p1' })
+    assert.deepEqual(all.filter((card) => card.parentId === parent.id).map((card) => card.number), [2])
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：父卡引用校验覆盖自引用、不存在、跨项目、一层与已关闭', async () => {
+  const { store, home } = await createStore()
+  try {
+    const parent = await store.create({ title: '父', projectId: 'p1' })
+    const other = await store.create({ title: '别项目', projectId: 'p2' })
+    const child = await store.create({ title: '子', parentId: parent.id, projectId: 'p1' })
+    await assert.rejects(
+      () => store.update({ id: parent.id, parentId: parent.id }),
+      /不能作为自己的父卡/,
+    )
+    await assert.rejects(
+      () => store.create({ title: 'x', parentId: 'missing', projectId: 'p1' }),
+      /父卡不存在/,
+    )
+    await assert.rejects(
+      () => store.create({ title: 'x', parentId: other.id, projectId: 'p1' }),
+      /父卡必须属于同一项目/,
+    )
+    // 子卡本身不能再当父卡：只支持一层
+    await assert.rejects(
+      () => store.create({ title: '孙', parentId: child.id, projectId: 'p1' }),
+      /只支持一层子任务/,
+    )
+    // 已有子卡的父卡不能再挂到别的卡下
+    const sameProjectOther = await store.create({ title: '同项目另一张', projectId: 'p1' })
+    await assert.rejects(
+      () => store.update({ id: parent.id, parentId: sameProjectOther.id }),
+      /只支持一层子任务/,
+    )
+    // 存量环：A→B 后再把 A 挂到 B
+    const second = await store.create({ title: '第二父', projectId: 'p1' })
+    const secondChild = await store.create({ title: '第二子', parentId: second.id, projectId: 'p1' })
+    await assert.rejects(
+      () => store.update({ id: second.id, parentId: secondChild.id }),
+      /父子关系成环/,
+    )
+
+    const doneParent = await store.create({ title: '已完成父卡', projectId: 'p1' })
+    await store.update({ id: doneParent.id, status: 'done' })
+    await assert.rejects(
+      () => store.create({ title: 'x', parentId: doneParent.id, projectId: 'p1' }),
+      /已完成.*不能再挂子任务/,
+    )
+    const archivedParent = await store.create({ title: '归档父卡', projectId: 'p1' })
+    await store.update({ id: archivedParent.id, status: 'archived' })
+    await assert.rejects(
+      () => store.create({ title: 'x', parentId: archivedParent.id, projectId: 'p1' }),
+      /已归档.*不能再挂子任务/,
+    )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：已绑执行者的卡不能当父卡，父卡也不能再绑槽位', async () => {
+  const { store, home } = await createStore()
+  try {
+    const bound = await store.create({ title: '已派工', slots: { dev: { sessionId: 's1' } } })
+    await assert.rejects(
+      () => store.create({ title: '子', parentId: bound.id }),
+      /已绑执行者，不能作为父卡/,
+    )
+
+    const parent = await store.create({ title: '父' })
+    await store.create({ title: '子', parentId: parent.id })
+    await assert.rejects(
+      () => store.bindSlot({ cardId: parent.id, slot: 'dev', sessionId: 's2' }),
+      /父卡是聚合容器、不直接派工/,
+    )
+    await assert.rejects(
+      () => store.update({ id: parent.id, slots: { dev: { sessionId: 's3' } } }),
+      /父卡是聚合容器、不直接派工/,
+    )
+
+    // 先绑卡再挂子卡同样被拒：父卡一旦有子卡就不能留着执行者
+    const lateParent = await store.create({ title: '晚父', slots: { dev: { sessionId: 's4' } } })
+    await assert.rejects(
+      () => store.create({ title: '晚子', parentId: lateParent.id }),
+      /已绑执行者，不能作为父卡/,
+    )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：parentId 三态，设置与解除都计入内容版本', async () => {
+  const { store, home } = await createStore()
+  try {
+    const parent = await store.create({ title: '父' })
+    const card = await store.create({ title: '卡' })
+    const attached = await store.update({ id: card.id, parentId: parent.id })
+    assert.equal(attached.parentId, parent.id)
+    assert.equal(attached.revision, 1)
+
+    const detached = await store.update({ id: card.id, parentId: null })
+    assert.equal('parentId' in detached, false)
+    assert.equal(detached.revision, 2)
+
+    await assert.rejects(
+      () => store.update({ id: card.id, parentId: 42 }),
+      /parentId 必须是非空字符串或 null/,
+    )
+    await assert.rejects(
+      () => store.update({ id: card.id, parentId: '  ' }),
+      /parentId 必须是非空字符串或 null/,
+    )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：全部直接子卡 done 才允许完成父卡，归档子卡同样阻塞', async () => {
+  const { store, home } = await createStore()
+  try {
+    const parent = await store.create({ title: '父' })
+    const first = await store.create({ title: '子一', parentId: parent.id })
+    const second = await store.create({ title: '子二', parentId: parent.id })
+    await assert.rejects(
+      () => store.update({ id: parent.id, status: 'done' }),
+      /还有 2 张直接子卡未完成：#2、#3/,
+    )
+
+    await store.update({ id: first.id, status: 'done' })
+    await store.update({ id: second.id, status: 'archived' })
+    await assert.rejects(
+      () => store.update({ id: parent.id, status: 'done' }),
+      /还有 1 张直接子卡未完成：#3/,
+    )
+
+    // 归档子卡是终态，不能改成 done；删掉它才能完成父卡
+    await store.remove({ id: second.id })
+    const done = await store.update({ id: parent.id, status: 'done' })
+    assert.equal(done.status, 'done')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：done 父卡下的子卡不能单独重开，解除关系或重开父卡后放行', async () => {
+  const { store, home } = await createStore()
+  try {
+    const parent = await store.create({ title: '父' })
+    const child = await store.create({ title: '子', parentId: parent.id })
+    await store.update({ id: child.id, status: 'done' })
+    await store.update({ id: parent.id, status: 'done' })
+
+    await assert.rejects(
+      () => store.update({ id: child.id, status: 'active' }),
+      /父卡 #1 已完成，子卡不能单独重开/,
+    )
+    const reopened = await store.update({ id: child.id, status: 'active', parentId: null })
+    assert.equal(reopened.status, 'active')
+    assert.equal('parentId' in reopened, false)
+
+    // 重新挂回 done 父卡下时父卡仍关闭：写入关系本身允许，但重开状态已在上一步完成
+    await assert.rejects(
+      () => store.update({ id: child.id, parentId: parent.id }),
+      /已完成.*不能再挂子任务/,
+    )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：含直接子卡的父卡不能删除，先删子卡后放行', async () => {
+  const { store, home } = await createStore()
+  try {
+    const parent = await store.create({ title: '父' })
+    const child = await store.create({ title: '子', parentId: parent.id })
+    await assert.rejects(
+      () => store.remove({ id: parent.id }),
+      /卡片含 1 张直接子卡，请先删除或移动子卡/,
+    )
+    await store.remove({ id: child.id })
+    assert.equal((await store.remove({ id: parent.id })).id, parent.id)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：卡片事实索引带直接父卡与直接子卡摘要', async () => {
+  const { store, home } = await createStore()
+  try {
+    // 存量盘上可能已有「父卡绑了执行者且有子卡」的坏状态；索引读取要如实带出
+    // 父子摘要，提示词才能告诉会话它挂在哪张父卡下、还有哪些子卡没完成。
+    await mkdir(store.directory, { recursive: true })
+    await writeFile(store.file, JSON.stringify({
+      version: 1,
+      counter: 2,
+      cards: [
+        {
+          id: 'parent',
+          number: 1,
+          revision: 1,
+          title: '父',
+          status: 'active',
+          slots: { review: { sessionId: 'reviewer' } },
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        {
+          id: 'child',
+          number: 2,
+          revision: 1,
+          title: '子',
+          status: 'active',
+          parentId: 'parent',
+          slots: { dev: { sessionId: 'worker' } },
+          createdAt: 2,
+          updatedAt: 2,
+        },
+      ],
+    }))
+    await store.loadIndexes()
+
+    const parentFacts = store.cardIndex.get('reviewer')
+    assert.equal(parentFacts[0].children[0].cardId, 'child')
+    assert.equal(parentFacts[0].children[0].number, 2)
+
+    const childFacts = store.cardIndex.get('worker')
+    assert.equal(childFacts[0].parent.cardId, 'parent')
+    assert.equal(childFacts[0].parent.title, '父')
+    assert.deepEqual(childFacts[0].children, [])
   } finally {
     await rm(home, { recursive: true, force: true })
   }
