@@ -34,9 +34,9 @@ A leader / worker orchestration plugin for DeepSeek Harness (dsh): project tree,
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/board-en.png" alt="A delivery board with ten active cards: cards 1 to 10 each carry one executor and a running signal, with three done cards folded at the bottom" width="1200">
+  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/board-en.png" alt="Ten active cards on the cinematic map: cards 1 to 10 each carry one executor and a running signal, with three done cards folded at the bottom" width="1200">
   <br>
-  <sub>Captured from a real host with a local mock: one Leader, one board, ten tasks in flight</sub>
+  <sub>Captured from a real host with a local mock: one Leader, one board, ten tasks in flight (cinematic mode)</sub>
 </p>
 
 ## What it does
@@ -46,18 +46,7 @@ A leader / worker orchestration plugin for DeepSeek Harness (dsh): project tree,
 | **Ten features in parallel** one worktree each, no overwrites; the Leader splits and dispatches instead of you babysitting | **See who is working** one board per project; each card shows its executors and live signal lights | **Take over any time** click a slot to jump into that worker's session and see where it is stuck |
 | **Pick a model per task** strong models for heavy work, fast ones for checks; ask `list_worker_models` for routes | **Many projects at once** one Leader per project; deleting a project keeps its folder and sessions | **Stalls surface** no report for 15 minutes triggers a patrol reminder with the card and last report |
 
-<details>
-<summary><b>The board has two views: a work list and a cinematic map</b></summary>
-
-**Work mode** (default) is one card per task with slot chips naming the executors. **Cinematic mode** draws the same board as a map: cards on a trunk, executors on branches, and only running branches light up. Switch under **Settings → Leader Agent → Task board**; the choice is stored per instance.
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/board-cinema.png" alt="Cinematic mode in the dark theme: the delivery board as a workflow map, with cards on a trunk and executors on animated branches" width="1200">
-  <br>
-  <sub>Cinematic mode comes from the e2e fixture (real host + local mock); it shows the topology, not a live session</sub>
-</p>
-
-</details>
+The board has two views: the **work list** (default) is one card per task with slot chips naming the executors; the **cinematic map** (above) draws the same board as a trunk with branches, and only running branches light up. Switch under **Settings → Leader Agent → Task board**; the choice is stored per instance.
 
 ## Install
 

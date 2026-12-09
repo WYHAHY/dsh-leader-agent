@@ -34,9 +34,9 @@ DeepSeek Harness（dsh）的 leader / 执行者编排插件：项目树 + 交付
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/board-zh.png" alt="一块交付看板上 10 张进行中的卡：#1 到 #10 各挂一个执行者与运行信号，右栏底部是已完成的 3 张" width="1200">
+  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/board-zh.png" alt="炫酷线路图上的 10 张进行中的卡：#1 到 #10 各挂一个执行者与运行信号，底部是已完成的 3 张" width="1200">
   <br>
-  <sub>真实宿主 + 本地 mock 采集：一个 Leader、一块看板、10 个并行任务</sub>
+  <sub>真实宿主 + 本地 mock 采集：一个 Leader、一块看板、10 个并行任务（炫酷模式）</sub>
 </p>
 
 ## 它替你做什么
@@ -46,18 +46,7 @@ DeepSeek Harness（dsh）的 leader / 执行者编排插件：项目树 + 交付
 | **并行 10 个 feature** 一人一个 worktree，互不覆盖；Leader 拆卡派工，不用逐个陪跑 | **看得见谁在干活** 一个项目一块看板，卡面是执行者槽位与实时信号灯 | **随时接管** 点槽位直接钻进那个 worker 的会话，看它做到哪、卡在哪 |
 | **按任务挑模型** 重活用强模型、查证用快模型；派工前用 `list_worker_models` 查可选 route | **多项目并行** 一个项目一个 Leader，各带自己的 worker；删项目只删记录，保留文件与会话 | **异常会浮出来** 超过 15 分钟没有回报会触发「【后台巡查】」提醒，附挂着的卡与最后回报 |
 
-<details>
-<summary><b>看板有两种呈现：工作列表与炫酷线路图</b></summary>
-
-**工作模式**（默认）一卡一件事，槽位 chip 标出执行者；**炫酷模式**把同一块看板画成线路图，卡片挂主干、执行者是支线，只有执行中的支线跑光点。在 **设置 → Leader Agent → 任务看板** 切换，选择只存本实例。
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/board-cinema.png" alt="炫酷模式（深色主题）：交付看板画成线路图，卡片挂在主干上，执行者支线按运行状态点亮" width="1200">
-  <br>
-  <sub>炫酷模式取自 e2e 夹具（真实宿主 + 本地 mock），用来演示拓扑，不是一次真实会话</sub>
-</p>
-
-</details>
+看板有两种呈现：**工作列表**（默认）一卡一件事，槽位 chip 标出执行者；**炫酷线路图**（上图）把同一块看板画成主干与支线，执行中的支线跑光点。在 **设置 → Leader Agent → 任务看板** 切换，选择只存本实例。
 
 ## 安装
 
