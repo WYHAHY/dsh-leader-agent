@@ -52,6 +52,16 @@ test('完全没有标记且没有活动标记时报错：mock 不允许猜', () 
   assert.throws(() => cursor.take(null), /没有 MOCK- 场景标记/)
 })
 
+test('配置了回退脚本时，没有标记的请求走回退脚本', () => {
+  const cursor = createScriptCursor({ PROMO: [{ text: '演示回执' }] }, { fallback: 'PROMO' })
+  assert.deepEqual(cursor.take(null), { text: '演示回执' })
+})
+
+test('显式标记优先于回退脚本', () => {
+  const cursor = createScriptCursor({ PROMO: [{ text: '回退' }], 'MOCK-A': [{ text: '标记' }] }, { fallback: 'PROMO' })
+  assert.deepEqual(cursor.take('MOCK-A'), { text: '标记' })
+})
+
 test('文本脚本的 SSE 事件顺序与字段', () => {
   const events = sseEvents({ text: '收工' }, { chunkSize: 1 })
   assert.deepEqual(events.map((event) => event.type), [
