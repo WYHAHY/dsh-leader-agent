@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/dsh-leader-agent"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-leader-agent?style=flat-square&color=4b6fff"></a>
-  <a href="https://github.com/fengshenx/dsh-leader-agent/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/fengshenx/dsh-leader-agent/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/fengshenx/dsh-leader-agent/actions/workflows/ci.yml"><img src="https://github.com/fengshenx/dsh-leader-agent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-263146?style=flat-square"></a>
   <img alt="dsh version" src="https://img.shields.io/badge/dsh-%3E%3D0.2.1--rc.2-4b6fff?style=flat-square">
   <img alt="status" src="https://img.shields.io/badge/status-developer%20preview-7da1de?style=flat-square">
@@ -21,190 +21,201 @@
 
 # dsh-leader-agent
 
-> One Leader drives the work and the review, so you can run ten features in parallel instead of babysitting each one.
->
-> A leader / worker orchestration bundle for DeepSeek Harness (dsh). The Leader splits work, dispatches it, tracks every worker to completion, checks what comes back and runs review; workers do the work in the background, report back automatically, and every task fact lands on a board organized by project. Running one worktree per task is this repository's convention, not a requirement of the bundle.
+**One Leader drives ten features in parallel: split the work, dispatch it, watch every task to done, collect the results, run the review.**
+A leader / worker orchestration plugin for DeepSeek Harness (dsh): project tree, delivery board, and persistent worker sessions.
 
-## Highlights
+<p align="center">
+  <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="#quick-start"><b>Quick start</b></a> &nbsp;·&nbsp;
+  <a href="#what-it-does">What it does</a> &nbsp;·&nbsp;
+  <a href="#how-it-runs">How it runs</a> &nbsp;·&nbsp;
+  <a href="#faq">FAQ</a> &nbsp;·&nbsp;
+  <a href="#docs">Docs</a>
+</p>
 
-1. **One Leader drives development and review** — state the goal once: it opens cards, dispatches workers, watches each one finish, checks the deliverable and organizes review. Target: ten features in flight at once.
-2. **A board that shows who is working** — one per project, as a **Work** list or a **Cinematic** workflow map. Cards carry the executor slot and a live status light; click a card for its spec, or a slot to drill into that agent's session and keep talking.
-3. **Arrangement lives in two files** — `LEADER.md` holds the Leader's prompt and this project's rules, `SLOTS.md` gives each worker role its own. Edits apply on the next request, with no session rebuild.
-4. **A model per worker** — pick the model and effort at dispatch: a strong model for hard work, a fast one for checks; `SLOTS.md` carries per-role defaults, `message_worker` can switch mid-conversation, and `list_worker_models` lists the routes.
-5. **Many projects in parallel, one Leader each** — adding a project binds a leader session and lists its workers; deleting it keeps the folder and sessions, and a new Leader inherits the workers plus undelivered reports.
-6. **A protocol skill, not a persona line** — `leader-mode` stages the work from discussion through design, delivery, review and merge, with playbooks for parallel collaboration and handoff.
-7. **A stall surfaces instead of hanging** — a worker with no report for 15 minutes triggers a background patrol notice (【后台巡查】) carrying its card, last report and a copy-pasteable read-back call; `read_worker_session` then replays what it did, read-only and without waking it.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/board-en.png" alt="A delivery board with ten active cards: cards 1 to 10 each carry one executor and a running signal, with three done cards folded at the bottom" width="1200">
+  <br>
+  <sub>Captured from a real host with a local mock: one Leader, one board, ten tasks in flight</sub>
+</p>
+
+## What it does
+
+| | | |
+|---|---|---|
+| **Ten features in parallel** one worktree each, no overwrites; the Leader splits and dispatches instead of you babysitting | **See who is working** one board per project; each card shows its executors and live signal lights | **Take over any time** click a slot to jump into that worker's session and see where it is stuck |
+| **Pick a model per task** strong models for heavy work, fast ones for checks; ask `list_worker_models` for routes | **Many projects at once** one Leader per project; deleting a project keeps its folder and sessions | **Stalls surface** no report for 15 minutes triggers a patrol reminder with the card and last report |
+
+<details>
+<summary><b>The board has two views: a work list and a cinematic map</b></summary>
+
+**Work mode** (default) is one card per task with slot chips naming the executors. **Cinematic mode** draws the same board as a map: cards on a trunk, executors on branches, and only running branches light up. Switch under **Settings → Leader Agent → Task board**; the choice is stored per instance.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/board-cinema.png" alt="Cinematic mode in the dark theme: the delivery board as a workflow map, with cards on a trunk and executors on animated branches" width="1200">
+  <br>
+  <sub>Cinematic mode comes from the e2e fixture (real host + local mock); it shows the topology, not a live session</sub>
+</p>
+
+</details>
 
 ## Install
 
-### Desktop install (DeepSeek Harness Desktop)
-
-Desktop uses its own profile (`$DSH_HOME/profiles/desktop`), separate from `web`, so install the plugin separately in each. Once installed, both sides have the same features — the board and project tree included — and share sessions, projects and cards.
-
-**GUI install:** open **Plugins** in the left sidebar, click **Add plugin** in the top right, type `dsh-leader-agent` and click **Install**:
-
-<img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/desktop-add-plugin.png" alt="Add plugin wizard: enter dsh-leader-agent" width="880">
-
-**CLI install:** the system `dsh` refuses to manage the desktop profile; use the CLI bundled with the desktop install:
-
-```sh
-# quit the app completely first (closing the window only hides it)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \
-  plugin --profile desktop add dsh-leader-agent
-```
-
-On Windows / Linux, use `runtime/cli/bin/dsh` inside the installation directory. The app reads the profile only at startup, and only one version can be mounted at a time. `DSH_HOME` must be absolute or start with `~/`. Sessions, projects, and cards are shared with `web`; plugin packages and activation are separate.
-
-Development: `npm run desktop` uses an isolated root (`.dev/desktop-home`); `npm run desktop:prod` uses a shadow root (`.dev/desktop-prod-home`) linking sessions/cards to `~/.dsh`; online profile untouched. Both run local code; direct launches use the installed version. `-- --remove` cleans its root; `-- --remove --remove-mount` removes a legacy mount.
-
-### Web install
-
-Install from npm (package name `dsh-leader-agent`):
+For the web profile — the profile name must be `web`:
 
 ```sh
 dsh plugin --profile web add dsh-leader-agent
 dsh web
 ```
 
-The profile must be named `web`; custom names are absent from `PROFILE_TEMPLATES`, so the install lacks the web-app bundle and the client half never loads. Requires dsh `>=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0`.
+Requires dsh `>=0.2.1-rc.2 <0.3.0`. Pinning a version, uninstalling, development installs and running without a profile are covered in [Development](docs/development.md).
 
-For pinning a version, removing it, development installs, or trying it without a profile, see [Development](docs/development.md).
+<details>
+<summary><b>Desktop install (separate profile) and troubleshooting</b></summary>
 
-## How to use
+The desktop app uses `$DSH_HOME/profiles/desktop`, which is separate from `web`: install the plugin in each profile you use. Both then behave the same (board and project tree included) and share sessions, projects and cards.
 
-1. **Add a directory in the left sidebar.** In the left sidebar's Projects section, click Add project and pick a directory. The project is bound to a Leader immediately; the project row is its entry point.
-2. **Click the guide card and let the Leader explain.** While a new Leader session has no messages, a guide card sits above the input; click "Show me how to use it" and the Leader explains how cards, workers and the board fit together. You can also just ask "How should I set up this project?" or "How do I get started?".
-3. **Follow its lead.** For project setup, it reads the directory and `AGENTS.md`, writes `LEADER.md` / `SLOTS.md` via `init-leader-agent` when needed, then walks you through cards, dispatch and the board.
-4. **Look up details when needed.** [Getting started](docs/getting-started.md) walks the full path; the [usage manual](docs/usage.md) documents each action.
+In the GUI: open **Plugins** in the left SidePanel → **Add plugin** → enter `dsh-leader-agent` → **Install**.
 
-`LEADER.md` and `SLOTS.md` are the project manuals; `leader-mode` is the protocol; the target project's `AGENTS.md` remains the host's shared engineering instructions. None grant tool permissions. See [project prompts](docs/usage.md#项目提示词), [getting started](docs/getting-started.md#三两份文件leader-的人设worker-的工作方法), and the `init-leader-agent` skill for setup.
+On the command line, use the CLI bundled with the desktop app, and fully quit the app first (closing the window only hides it):
 
-## Common workflows
+```sh
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \
+  plugin --profile desktop add dsh-leader-agent
+```
 
-Pick the entry point that matches what you have:
+On Windows / Linux use the matching `runtime/cli/bin/dsh` inside the install directory; `DSH_HOME` must be absolute or start with `~/`. The app reads the profile only at launch, so one version is attached at a time. `npm run desktop` uses an isolated dev root and `npm run desktop:prod` a shadow of your real data; neither touches the live profile.
 
-1. **Hand over a spec.** Get the requirements clear and written into a document, then give it to the Leader. It opens cards, dispatches workers and drives development / review / bug fixes following the flow in `LEADER.md`, and comes back when a decision is needed.
-2. **Hand over a PR.** Or develop in a normal workspace session and open a PR when done, then give the PR to the Leader for the follow-up review / bug-fix flow.
-3. **Ask for status.** At any time, ask the Leader "Report current status. Which PRs can merge, and what needs my decision?" — it answers from cards, deliverables and CI with actionable conclusions.
+</details>
 
-## Preview
+## Quick start
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/board.png" alt="Work mode: the project tree on the left, the Leader's conversation in the middle, the delivery board as a list on the right" width="1200">
-</div>
+1. **Add a project**: open **Projects** in the left rail → **Add project** → pick a folder. The project is created and bound to a Leader; the project row is the entry point.
+2. **Let the Leader explain itself**: a new Leader session shows a guide card above the composer. Click **How do I use this**, or just ask "how should I set this project up?".
+3. **Follow its lead**: it reads the current folder and `AGENTS.md`, writes `LEADER.md` / `SLOTS.md` with the `init-leader-agent` skill when needed, then walks you through cards and dispatch.
+4. **State a goal**: "land these ten workstreams this week". It opens the cards, dispatches workers, watches them finish and tells you which cards are ready for review.
+5. **Customize**: `LEADER.md` holds the Leader prompt and orchestration rules, `SLOTS.md` the per-role worker prompts. Edit the files and the next request picks them up — no session rebuild.
 
-**Work mode (default).** The plain list: one card per task with a slot chip per executor. Left: projects and their workers. Center: the Leader's session — task, dispatch, report, verdict. Right: the board; click an executor to open its session.
-
-<div align="center">
-  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/ab19c6307736fc21675bbac2847dd9bce3bf7a81/docs/assets/readme/board-cinema.png" alt="Cinematic mode in the dark theme: the delivery board as a workflow map, with cards on a trunk and executors on animated branches" width="1200">
-</div>
-
-**Cinematic mode.** The same board as a workflow map: cards on a trunk, one branch per executor; only a running branch animates. Built for demos and social sharing. Shown in the dark theme; the light theme uses electric-blue lines.
-
-Switch under **Settings → Leader Agent → Task board**; the choice is stored per instance. Work-mode shot is a real session; cinematic shot is the browser e2e fixture (real host + local mock).
+One worktree per task is this repository's convention, not a requirement of the bundle. A worktree also needs its own instance and data root; see [Development](docs/development.md) and [project ownership](docs/architecture.md#项目与会话归属).
 
 ## How it runs
 
 ```text
 you ──────▶ Leader (the leader session, sole commander of the project)
-             │  create_card      record what to build and how it is accepted
-             │  spawn_worker     create the worker session, return immediately
-             │  message_worker   deliver the first message — that is what starts work
+             │  create_card     record what to do and what "done" means
+             │  spawn_worker    create a worker session, return immediately
+             │  message_worker  deliver the first message — this starts the work
              ▼
-      worker ─ worker ─ worker        each runs in its own project directory
-             │                        (one worktree each is the project convention, see Prerequisites)
-             │  the turn end is settled by the runtime, workers submit nothing
+      worker ─ worker ─ worker        each runs in its own project folder, in the background
+             │                        (one worktree per task is the project convention)
+             │  the turn ends and the mechanism settles it (workers do not report via tools)
              ▼
-      Leader wakes up ──▶ board status lights update ──▶ open any worker and keep talking
+      Leader wakes up ──▶ board signals update ──▶ you open any worker and keep talking
 ```
 
-These behaviours come from mechanisms, not from prompt wording:
+The mechanism, not the prompt, guarantees this: **identity decides the tool surface** (the Leader gets `spawn_worker`, workers do not; the host trims it when the session is created); **completion is settled by the mechanism**, which wakes the Leader without polling; **workers are persistent root sessions** that cold-resume after a restart.
 
-- **Identity decides the tool surface.** The Leader gets `spawn_worker` / `message_worker`; workers don't. The host trims the tool surface when a session is created — the model is not trusted to hold back.
-- **Completion is settled by the runtime, which wakes the Leader.** When a worker's turn ends, the Leader receives a report (rendered as the worker speaking), with no polling from the Leader and no submit step from the worker.
-- **Workers are persistent root sessions.** Several run at once, you can open any of them and keep the conversation going, and they cold-resume after a restart. The cost: the Leader cannot stop one, see [Current limitations](#current-limitations).
-- **Project sessions get a tab bar.** The project name is the Leader tab; workers you open join it with a live status light. The bar's right end carries the session **More** menu and the right-panel toggle, so the close control stays put. Closing a tab only drops the shortcut — the session stays in the project tree.
+The costs are in [Known limitations](docs/limitations.md): background orchestration needs a long-lived host (headless cannot receive reports); the Leader can nudge but **cannot stop** a worker, so a truly stuck worker needs a human in its session; reports depend on the turn ending normally; the client is coupled to the host version.
 
-## Design trade-offs
+## Common workflows
 
-- This project does not aim to rebuild [the Super-agent research prototype from the DeepSeek Harness team](https://github.com/deepseek-ai/dsh-superagent-prototype) (a research prototype, not an official DeepSeek product), which watches one repository and runs event-driven sessions. It solves a different problem: letting one person manage 20+ sessions, with a Leader, a board and parallel tasks ([FAQ](https://fengshenx.github.io/dsh-leader-agent/#faq)).
-- You can open any worker's session at any time and watch its message stream: where it is, where it is stuck, then interrupt or push it forward.
-- The routing layer runs a full-size model. In practice, holding the global picture, it often connects several PRs in one thought and resolves what a single worker cannot see.
-- Agent orchestration generalizes. A card describes the task itself, so it works outside coding and composes with any skill.
-- Initialization is still manual: in your own project you write `LEADER.md` (the Leader's persona prompt and orchestration flow) and `SLOTS.md` (the role split and each role's persona prompt).
-- The Leader leads and workers never talk to each other; the tool surface rules it out. Today's agents are trained for strict instruction-following, and one noisy message between two agents can derail the entire conversation.
+- **From a document**: settle the requirements in writing and hand it to the Leader. It follows `LEADER.md` to split cards, dispatch, and drive implementation / review / fixes; you make the calls.
+- **From a PR**: develop in a normal session, open the PR, then hand it to the Leader for review and fix-ups.
+- **Ask for status**: "report the current state — which PRs can merge, what needs my decision." It answers from cards, deliverables and CI.
 
-## Prerequisites: multi-worktree isolation
+## FAQ
 
-One worktree, one dsh instance and one data root per task; otherwise parallel tasks overwrite each other's plugin version and compete for sessions and data.
+<details>
+<summary><b>Is this DeepSeek's Super-agent prototype?</b></summary>
 
-Use a project script for the whole worktree setup: creating the checkout and branch is only the first step, and dependencies, an isolated instance and its data root are easy to miss by hand. This repo uses `npm run worktree:spawn <task>` to create `.worktrees/<task>` and `feature/<task>` and link dependencies, then `npm run dev` for an isolated instance and data root. Both scripts are what this repo uses day to day; copy or adapt them for your project. Details: [development](docs/development.md) and [architecture](docs/architecture.md#项目与会话归属).
+No. [Super-agent](https://github.com/deepseek-ai/dsh-superagent-prototype) is a research prototype from the DeepSeek Harness team that watches one repository and spawns sessions from events — it is **not** an official DeepSeek product. This plugin does a different job: one Leader, one board, one person pushing many features in parallel. Both can live in separate profiles; running them together is not validated here.
 
-## Current limitations
+</details>
 
-- **Long-lived host required** (web / desktop / sdk): headless is one-shot, so completion reports have nowhere to land.
-- **The Leader can steer but cannot cancel a worker**: host subagent tools do not apply; a wedged worker needs a human in its session.
-- **Completion reports depend on the turn ending normally**; a killed process leaves that turn unsettled.
-- **The board and project tree are project-session-only**; the tab bar is a DOM overlay with per-project state in browser localStorage.
-- **Card details only edit links or delete the card**; other card changes stay on the Leader tools.
-- **The project registry lives only in the left sidebar**, and project sessions coexist with the official workspace tree.
-- **The client is coupled to the host version.**
+<details>
+<summary><b>What does it add over just opening a session?</b></summary>
 
-The full list is in [known limitations](docs/limitations.md) (Chinese).
+A plain session answers one question at a time. This adds orchestration: **cards** record the task and its acceptance; **persistent workers** run concurrently and can be taken over; **automatic reports** bring results back to the Leader when a turn ends; the **board** gives you the project-level view. For a one-off question, a normal session is simpler.
+
+</details>
+
+<details>
+<summary><b>A worker is stuck — what can I do?</b></summary>
+
+You can redirect it but **not stop it**: the host's subagent tools do not apply to these workers, and `interrupt_agent` even returns a false success. A truly stuck worker needs a human in its session. `read_worker_session` replays what it did without waking it, and 15 minutes without a report triggers a patrol reminder.
+
+</details>
+
+<details>
+<summary><b>Does it touch my repository, sessions or host?</b></summary>
+
+It creates worktrees inside the project folder as the convention says, and it neither modifies the host repository nor imports host internals. Cards, projects and slots live in their own store under `~/.dsh/dsh-leader-agent/`; no new session event types are added. The client bundle is coupled to the host version — read [Known limitations](docs/limitations.md) before upgrading dsh.
+
+</details>
+
+<details>
+<summary><b>Which dsh version? Can I use headless or the SDK?</b></summary>
+
+dsh `>=0.2.1-rc.2 <0.3.0`. Background orchestration needs a long-lived host to receive reports: **web / desktop / sdk work, headless does not** — it is a one-shot CLI, and once the process exits nothing receives the reports.
+
+</details>
+
+<details>
+<summary><b>Can I use it alongside Antumi or TaroBird?</b></summary>
+
+Those are multi-agent workbenches that run dsh as one of their engines; this plugin is an orchestration layer **inside** dsh, so it only applies to the dsh environment they manage. The products differ, so use each for its own job. Stacking both in one environment is not validated here — back up the profile first.
+
+</details>
 
 ## Development
 
 ```sh
-npm run worktree:spawn <task>     # create the worktree and feature branch
-cd .worktrees/<task>
-npm run dev                       # dsh instance mounting this worktree's plugin
+npm run worktree:spawn <task>     # worktree + feature branch
+cd .worktrees/<task> && npm run dev
 npm run check                     # full gate
-npm run e2e                       # browser e2e
+npm run e2e                       # browser e2e (real host + local mock)
 ```
 
-Data roots, instance overrides, build constraints and the test policy are in [development](docs/development.md) (Chinese); the command index is in [AGENTS.md](AGENTS.md#常用命令) (Chinese). `npm start` runs the daily instance.
+Data roots, instance overrides, build contract and test policy are in [Development](docs/development.md); commands and repository rules are in [AGENTS.md](AGENTS.md).
 
-## Contributing
+## Contributing and community
 
-Read [AGENTS.md](AGENTS.md) first: worktree discipline, verification requirements, and documentation rules live there. The short path is `npm install` → `npm run check` → open a PR. Commit messages are in Chinese, and non-trivial changes ship an `.agents/notes/` decision note in the same PR.
+Read [AGENTS.md](AGENTS.md) before changing code: worktree discipline, verification requirements and the documentation machinery all live there. The short path is `npm install` → `npm run check` → open a PR; commit messages are in Chinese, and non-trivial changes ship an `.agents/notes/` decision note in the same PR.
 
-## WeChat group
-
-Join the dsh-leader-agent WeChat group — plugin users and anyone interested in frontier agent development and multi-agent orchestration are welcome:
+Users of the plugin and anyone interested in frontier agent development and multi-agent orchestration are welcome in the WeChat group:
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/85e6b2950aeef8f728e8b786915e3e5433395188/docs/assets/readme/wechat-group.jpg" alt="dsh-leader-agent WeChat group QR code" width="320">
 </p>
 
-The QR code is valid for 7 days and is refreshed when it expires.
+The QR code expires after 7 days and is refreshed.
 
 ## Docs
 
 | Document | Contents |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Repository rules and the task-routed reading index |
-| [docs/getting-started.md](docs/getting-started.md) | Walkthrough (Chinese): prerequisites, adding a project and its Leader, the two project files, one card from creation to drill-down |
-| [docs/usage.md](docs/usage.md) | Usage manual: projects, dispatch, cards, board, slots and manuals |
-| [docs/architecture.md](docs/architecture.md) | Layers, runtime model, data flow, persistence layout, host-contract landing spots |
-| [docs/limitations.md](docs/limitations.md) | Known limitations |
+| [AGENTS.md](AGENTS.md) | Repository rules and the task-indexed reading list |
+| [docs/getting-started.md](docs/getting-started.md) | Walkthrough: prerequisites, adding a project and Leader, the two project files, one card from creation to drill-down |
+| [docs/usage.md](docs/usage.md) | User manual: projects, dispatch, cards, board, slots and manuals |
+| [docs/architecture.md](docs/architecture.md) | Layers, runtime model, data flow, persistence layout, host contract points |
+| [docs/limitations.md](docs/limitations.md) | The complete list of known limitations |
 | [docs/development.md](docs/development.md) | Dev environment, instances, build contract, test policy |
-| [docs/capability-gaps.md](docs/capability-gaps.md) | Measured evidence for host capability boundaries (read before touching host-side code) |
-| [docs/e2e-testing.md](docs/e2e-testing.md) | Browser e2e lane (commands, fixtures, mock conventions, screenshots) and manual evidence rules; assertion discipline and failure diagnosis live in `.agents/skills/e2e-scenarios/` |
-| [growing/](growing/) | Growth archive: case studies, copy, source files; media lives in OSS |
+| [docs/capability-gaps.md](docs/capability-gaps.md) | What the host cannot do, with evidence (read before host-side work) |
+| [docs/e2e-testing.md](docs/e2e-testing.md) | Browser e2e lane and manual visual review |
+| [growing/](growing/) | Growth assets: cases, copy, sources; media lives on OSS |
 | [.agents/notes/](.agents/notes/) | Decision memory for non-trivial changes |
-| [.agents/skills/leader-mode/](.agents/skills/leader-mode/) | Protocol layer: dispatch, handoff, event scheduling, card upkeep, acceptance |
-| [.agents/skills/promo-video/](.agents/skills/promo-video/) | Promo pipeline for the repo dev env (needs Playwright + ffmpeg): storyboard, TTS timeline, capture/record, cover production; narration in `doubao-tts/`, covers in `promo-stills/` |
+| [.agents/skills/leader-mode/](.agents/skills/leader-mode/) | Protocol layer: dispatch, hand-off, scheduling, card upkeep, review verdicts |
 
 ## Credits
 
-The design drew on **Cursor's Project implementation** and **PStack's orchestration mechanism**: treating a project as a first-class entity, aggregating sessions and deliverables per project, and the leader-dispatches / executor-reports / delivery-board line.
+The design was informed by **Cursor's Project implementation** and **PStack's orchestration**: projects as first-class entities, sessions and deliverables grouped by project, and the "leader dispatches / executor reports / delivery board" spine.
 
-The session tab bar drew on [dsh-session-tabs](https://github.com/QIN-SMART/dsh-session-tabs) (MIT) for main-panel anchoring and per-project tab persistence; see [THIRD_PARTY_LICENSE](THIRD_PARTY_LICENSE) for the full third-party inventory.
+The session tab bar follows [dsh-session-tabs](https://github.com/QIN-SMART/dsh-session-tabs) (MIT) for main-panel placement and tab persistence; the full third-party list is in [THIRD_PARTY_LICENSE](THIRD_PARTY_LICENSE).
 
-Thanks also to the **DeepSeek Harness team**: the host plugin contract, and the worktree, Agent Note, progressive-disclosure and documentation practices this repository mirrors directly.
+Thanks also to the **DeepSeek Harness team**: the plugin contract, and the engineering practices around concurrent worktrees, agent notes, progressive disclosure in AGENTS.md and documentation anti-rot that this repository mirrors.
 
 ## License
 
 [MIT](LICENSE)
 
-Third-party notices: [THIRD_PARTY_LICENSE](THIRD_PARTY_LICENSE).
+Third-party licenses: [THIRD_PARTY_LICENSE](THIRD_PARTY_LICENSE).
