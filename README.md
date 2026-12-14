@@ -34,7 +34,7 @@ DeepSeek Harness（dsh）的 leader / 执行者编排插件：项目树 + 交付
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/4ad4a18c0c00c40cb37d61245672a711fec0307c/docs/assets/readme/board-zh.png" alt="交付看板上 10 张卡：#1 到 #10 每张挂开发与审核两个执行者" width="1200">
+  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/3f4723570d21d1c058826a815b940aa759830fbe/docs/assets/readme/board-zh.png" alt="交付看板上 10 张卡：#1 到 #10 每张挂开发与审核两个执行者" width="1200">
   <br>
   <sub>真实宿主 + 本地 mock 采集：一个 Leader、一块看板、10 个并行任务</sub>
 </p>

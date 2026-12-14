@@ -34,7 +34,7 @@ A leader / worker orchestration plugin for DeepSeek Harness (dsh): project tree,
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/4ad4a18c0c00c40cb37d61245672a711fec0307c/docs/assets/readme/board-en.png" alt="A delivery board with ten active cards: 1 to 10 each carry dev and review executors with running signals" width="1200">
+  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/3f4723570d21d1c058826a815b940aa759830fbe/docs/assets/readme/board-en.png" alt="A delivery board with ten active cards: 1 to 10 each carry dev and review executors with running signals" width="1200">
   <br>
   <sub>Captured from a real host with a local mock: one Leader, one board, ten tasks in flight</sub>
 </p>
