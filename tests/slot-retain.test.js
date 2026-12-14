@@ -29,7 +29,7 @@ function fakeReference(record, sessionId) {
  * @returns {object} 保留器与记录
  */
 function makeRetention() {
-  const record = { retained: [], released: [], states: [], dropped: [], references: new Map() }
+  const record = { retained: [], released: [], states: [], dropped: [], errors: [], references: new Map() }
   const retention = new SlotRetention({
     retain: (sessionId) => {
       record.retained.push(sessionId)
@@ -37,6 +37,7 @@ function makeRetention() {
     },
     onState: (sessionId, state) => { record.states.push([sessionId, state]) },
     onDrop: (sessionId) => { record.dropped.push(sessionId) },
+    onError: (message) => { record.errors.push(message) },
   })
   return { retention, record }
 }
@@ -166,6 +167,73 @@ test('保留期间撤掉槽位：会话已释放就不再订阅它的快照', as
   await flush()
   assert.equal(subscribed, false)
   assert.deepEqual(record.states, [])
+})
+
+test('绑定没有 eventSource 时回落快照 lastAgentError，不报保留失败', async () => {
+  const { retention, record } = makeRetention()
+  retention.sync(new Set(['s1']))
+  const { settle } = fakeReference(record, 's1')
+  settle({
+    session: {
+      getSnapshot: () => ({ running: false, lastAgentError: '模型不可用' }),
+      subscribe: () => () => {},
+    },
+  })
+  await flush()
+  assert.deepEqual(record.states.at(-1), ['s1', { running: false, failed: true }])
+  assert.deepEqual(record.errors, [])
+  assert.equal(retention.entries.size, 1)
+})
+
+test('撤槽与销毁会移除 session 与 eventSource 的订阅', async () => {
+  const { retention, record } = makeRetention()
+  const sessionListeners = new Set()
+  const eventListeners = new Set()
+  let sessionUnsubscribed = 0
+  let eventUnsubscribed = 0
+  retention.sync(new Set(['s1']))
+  const { settle } = fakeReference(record, 's1')
+  settle({
+    session: {
+      getSnapshot: () => ({ running: false, lastAgentError: null }),
+      subscribe: (listener) => {
+        sessionListeners.add(listener)
+        return () => {
+          sessionListeners.delete(listener)
+          sessionUnsubscribed += 1
+        }
+      },
+    },
+    eventSource: {
+      getSnapshot: emptyWindow,
+      subscribe: (listener) => {
+        eventListeners.add(listener)
+        return () => {
+          eventListeners.delete(listener)
+          eventUnsubscribed += 1
+        }
+      },
+    },
+  })
+  await flush()
+  assert.equal(sessionListeners.size, 1)
+  assert.equal(eventListeners.size, 1)
+
+  retention.sync(new Set([]))
+  assert.equal(sessionListeners.size, 0)
+  assert.equal(eventListeners.size, 0)
+  assert.equal(sessionUnsubscribed, 1)
+  assert.equal(eventUnsubscribed, 1)
+
+  retention.sync(new Set(['s1']))
+  await flush()
+  assert.equal(sessionListeners.size, 1)
+  assert.equal(eventListeners.size, 1)
+  retention.dispose()
+  assert.equal(sessionListeners.size, 0)
+  assert.equal(eventListeners.size, 0)
+  assert.equal(sessionUnsubscribed, 2)
+  assert.equal(eventUnsubscribed, 2)
 })
 
 test('事件窗口的新回合冲掉旧失败，失败也会随 turn/end 落地', async () => {

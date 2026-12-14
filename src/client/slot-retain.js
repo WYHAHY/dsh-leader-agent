@@ -169,20 +169,23 @@ export class SlotRetention {
       .then((binding) => {
         // 保留期间该槽位被撤掉：会话已被释放，不再订阅它的快照
         if (this.entries.get(sessionId) !== entry) return
+        const eventSource = binding.eventSource
         const read = () => {
           this.onState(sessionId, slotSessionState(
             binding.session.getSnapshot(),
-            binding.eventSource.getSnapshot(),
+            eventSource?.getSnapshot?.(),
           ))
         }
         read()
         const offSession = binding.session.subscribe(read)
         // 回合结束（含失败）不一定改动 SessionSnapshot（turn/end 只进事件窗口），
         // 只订阅 session 会漏掉失败落盘；事件窗口只在回合边界变化时重算。
-        const offEvents = binding.eventSource.subscribe(() => {
-          if (!turnOutcomeChanged(binding.eventSource.getSnapshot())) return
+        // 老宿主没有 eventSource 时只靠快照 lastAgentError 兜底，不能因此把槽位
+        // 报成「保留失败」。
+        const offEvents = eventSource?.subscribe?.(() => {
+          if (!turnOutcomeChanged(eventSource.getSnapshot?.())) return
           read()
-        })
+        }) ?? (() => {})
         entry.unsubscribe = () => {
           offSession()
           offEvents()

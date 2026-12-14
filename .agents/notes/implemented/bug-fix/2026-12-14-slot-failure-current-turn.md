@@ -25,13 +25,14 @@ worker 报错后 leader 用 `message_worker` 换模型重新投递，卡面信�
 
 - 信号灯的「需注意」现在表示**最近一次已结束回合失败**；新一轮开始即灭，成功结束后保持灭。
 - 不读事件窗口（或窗口里没有回合事件）时退化为旧口径：快照有 `lastAgentError` 就报失败。
-- 依赖宿主的 `SessionBinding.eventSource`（`engines.dsh` 下限版本已可用）；`change` 字段缺失时只增加扫描次数，不改变正确性。
+- 依赖宿主的 `SessionBinding.eventSource`（`engines.dsh` 下限版本已可用）；缺失时退回快照 `lastAgentError` 兜底；`change` 字段缺失时只增加扫描次数，不改变正确性。
 - 事件窗口只在回合边界变化时重算，流式输出不会放大看板开销。
+- `mergeSessionState` 在宿主 `running: true` 与快照 `failed: true` 同时存在时仍按 board 层旧口径返回两者同时 true；该行为有既有 board 测试固定。`slotSessionState` 的互斥不变量只在槽位层，当前看板 pane 不注入 `useSessionStatus`，生产不经过。
 
 收益：leader 重新投递或换模型后卡面信号立即反映新一轮状态，不再被上一轮的错误粘住。
 
 ## Testing
 
-- `tests/slot-session-state.test.js` 钉住回合边界取值、失败/成功/执行中与无回合事件的兜底；`tests/slot-retain.test.js` 钉住事件窗口订阅只对边界重算；`tests/board-retain-followups.test.js` 钉住卡面信号 `attention → running → idle`。
-- 双向验证：临时把 `slotSessionState` 改回只读 `lastAgentError`，回落用例与卡面用例变红；还原后全绿。
+- `tests/slot-session-state.test.js` 钉住回合边界取值、失败/成功/执行中、四种非 error 结束原因与无回合事件的兜底；`tests/slot-retain.test.js` 钉住事件窗口订阅只对边界重算、缺 `eventSource` 回落 `lastAgentError`、撤槽/销毁移除 session 与 eventSource 订阅；`tests/board-retain-followups.test.js` 钉住卡面信号 `attention → running → idle`。
+- 双向验证：临时把 `slotSessionState` 改回只读 `lastAgentError`，回落用例与卡面用例变红；临时恢复 `SlotRetention` 直接读 `binding.eventSource` 的旧路径，缺 eventSource 用例变红；还原后全绿。
 - `npm run check`；`npm run build:client`；现有 `tests/e2e/plugin.e2e.js`、`tests/e2e/board-card-kind-navigation.e2e.js` 在真实宿主通过。未新增 e2e：现有夹具没有让 worker 在 mock 里报错并跨回合重投的脚本能力，本卡只钉住事件窗口读取与投影逻辑。

@@ -75,6 +75,11 @@ export const CARD_SIGNALS = Object.freeze([
  * `SessionSnapshot`，失败来自保留事件窗口里最近回合的结束原因（窗口没有回合
  * 事件时才退回快照的 `lastAgentError`）。
  *
+ * `running` 与 `failed` 不同时成立只是 `slotSessionState` 的槽位层不变量；本函数
+ * 在宿主 `status.running === true` 与快照 `failed === true` 同时存在时仍返回两者
+ * 同时 true。这是 board 层既有口径（`tests/board-projection.test.js` 固定）；当前
+ * 看板 pane 不注入 `useSessionStatus`，生产路径不经过该分支。
+ *
  * 宿主给出运行态但它还没建立基线（`running` 为 `undefined`）时，状态判为未知：
  * 快照里的 `running` 对列表兜底出来的会话（如历史 subagent 时代的 worker）只是
  * 兜底值，据此说「空闲」是撒谎。

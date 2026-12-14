@@ -34,6 +34,18 @@ test('最近回合边界取最后一个 turn/start 或 turn/end', () => {
   ]), 'ok')
 })
 
+test('只有 reason.kind === error 算失败，其它结束原因都不算', () => {
+  for (const kind of ['blocked', 'max-tokens', 'interrupted', 'forked']) {
+    const entries = [turn('turn/end', { reason: { kind } })]
+    assert.equal(latestTurnOutcome(entries), 'ok', `${kind} 不是失败`)
+    assert.deepEqual(
+      slotSessionState({ running: false, lastAgentError: '旧错误' }, { entries }),
+      { running: false, failed: false },
+      `${kind} 不应报失败`,
+    )
+  }
+})
+
 test('槽位状态：执行中不报旧失败，成功的新回合清掉失败', () => {
   // 报错后 leader 重新指派模型并投递：宿主快照的 lastAgentError 仍是旧值
   assert.deepEqual(

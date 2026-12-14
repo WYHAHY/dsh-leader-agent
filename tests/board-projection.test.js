@@ -152,6 +152,8 @@ test('未派工的槽位不抬高卡片信号', () => {
 })
 
 test('会话状态合并：宿主状态优先，未建立基线不谎称空闲', () => {
+  // 既有口径：slotSessionState 的 running/failed 互斥只在槽位层；这里仍固定
+  // 宿主 running + 快照 failed 同时为 true，看板 pane 当前不注入 useSessionStatus。
   assert.deepEqual(
     mergeSessionState(
       { running: true, pendingInteraction: undefined, completionUnread: false },
