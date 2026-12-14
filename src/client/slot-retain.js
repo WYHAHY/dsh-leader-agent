@@ -16,6 +16,7 @@
  */
 
 import { slotBindingsOf } from './board-projection.js'
+import { slotSessionState, turnOutcomeChanged } from './slot-session-state.js'
 
 /** 宿主对「客户端目录里还没有这个会话」的固定错误前缀。 */
 const UNKNOWN_SESSION_PREFIX = 'sessions.retain: unknown session '
@@ -169,14 +170,23 @@ export class SlotRetention {
         // 保留期间该槽位被撤掉：会话已被释放，不再订阅它的快照
         if (this.entries.get(sessionId) !== entry) return
         const read = () => {
-          const snapshot = binding.session.getSnapshot()
-          this.onState(sessionId, {
-            running: snapshot.running === true,
-            failed: typeof snapshot.lastAgentError === 'string' && snapshot.lastAgentError !== '',
-          })
+          this.onState(sessionId, slotSessionState(
+            binding.session.getSnapshot(),
+            binding.eventSource.getSnapshot(),
+          ))
         }
         read()
-        entry.unsubscribe = binding.session.subscribe(read)
+        const offSession = binding.session.subscribe(read)
+        // 回合结束（含失败）不一定改动 SessionSnapshot（turn/end 只进事件窗口），
+        // 只订阅 session 会漏掉失败落盘；事件窗口只在回合边界变化时重算。
+        const offEvents = binding.eventSource.subscribe(() => {
+          if (!turnOutcomeChanged(binding.eventSource.getSnapshot())) return
+          read()
+        })
+        entry.unsubscribe = () => {
+          offSession()
+          offEvents()
+        }
       })
       .catch((error) => {
         // 撤槽后才 reject 的 ready 不能再报：该槽位已经不在看板上。

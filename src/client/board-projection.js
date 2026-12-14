@@ -71,8 +71,9 @@ export const CARD_SIGNALS = Object.freeze([
  * 合并两个来源的会话状态。
  *
  * `status` 是宿主客户端状态存储给的会话状态（`SessionStatus`：权威运行态、
- * 待处理交互、未读确认），`snapshot` 是保留会话后从 `SessionSnapshot` 读到的
- * 失败信息——宿主没有在会话状态里带失败原因，那一项只能从会话快照取。
+ * 待处理交互、未读确认），`snapshot` 是保留会话的槽位状态：运行态来自
+ * `SessionSnapshot`，失败来自保留事件窗口里最近回合的结束原因（窗口没有回合
+ * 事件时才退回快照的 `lastAgentError`）。
  *
  * 宿主给出运行态但它还没建立基线（`running` 为 `undefined`）时，状态判为未知：
  * 快照里的 `running` 对列表兜底出来的会话（如历史 subagent 时代的 worker）只是
