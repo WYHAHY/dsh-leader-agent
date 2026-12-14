@@ -21,6 +21,12 @@ const SETTINGS_DIALOG = '[data-shortcut-modal="settings"]'
 const SECTION = '.dsh-leader-agent-settings-section'
 const INPUT = '#dsh-leader-agent-auto-resume'
 
+/** 首次打开宿主会弹「预览版说明」；0.3.0 起它可能在设置面板打开后才出现，宿主会因此关掉设置。 */
+async function dismissWelcome(page) {
+  const button = page.getByRole('dialog').getByRole('button', { name: '继续' })
+  try { await button.click({ timeout: 4000 }) } catch { /* 没弹窗就继续 */ }
+}
+
 /**
  * 读宿主设置文件；文件还没落盘时返回 undefined。
  * @param {object} e2e - e2e 夹具
@@ -71,6 +77,7 @@ test('设置页：看板模式与自动续行都落宿主配置，保存后 relo
   t.after(() => e2e.stop())
 
   await e2e.open()
+  await dismissWelcome(e2e.page)
   const dialog = await openPluginSettings(e2e.page)
   const sections = dialog.locator(SECTION)
   const boardSection = sections.nth(0)
@@ -165,6 +172,7 @@ test('设置页：看板模式与自动续行都落宿主配置，保存后 relo
 
   // reload 后重新打开设置页：宿主侧配置被重新读出，不是回到 200。
   await e2e.page.reload({ waitUntil: 'domcontentloaded' })
+  await dismissWelcome(e2e.page)
   const reopened = await openPluginSettings(e2e.page)
   const reloadedBoard = reopened.locator(SECTION).nth(0)
   const reloadedCinema = reloadedBoard.locator('.dsh-leader-agent-settings-option').filter({ hasText: '炫酷模式' }).first()

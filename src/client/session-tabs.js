@@ -131,7 +131,8 @@ body:has([data-sidebar-right-session]:not([hidden]) [data-sidebar-right-open]) .
 /* 「更多」由标签栏自己渲染（见 SessionTabBar）；只有宿主真给了 contextMenus
    服务、栏里真的补出这枚按钮时才藏宿主标题行里那一枚，避免同一个会话菜单
    出现两次（服务缺失时宿主原按钮继续可用）。 */
-[${COLUMN_ATTR}]:has([data-dsh-leader-agent-tabs-menu]) [class*="headerMenuButton"] {
+[${COLUMN_ATTR}]:has([data-dsh-leader-agent-tabs-menu]) [class*="headerMenuButton"],
+[${COLUMN_ATTR}]:has([data-dsh-leader-agent-tabs-menu]) [class*="headerUtilities"] [data-context-menu-trigger] {
   display: none;
 }
 .dsh-leader-agent-tabs-action {

@@ -66,7 +66,7 @@ dsh plugin --profile web add dsh-leader-agent
 dsh web
 ```
 
-profile 名必须用 `web`；自定义名不在 `PROFILE_TEMPLATES` 里，装出来缺 web-app bundle，客户端半边不加载。需要 dsh `>=0.2.1-rc.2 <0.3.0`。
+profile 名必须用 `web`；自定义名不在 `PROFILE_TEMPLATES` 里，装出来缺 web-app bundle，客户端半边不加载。需要 dsh `>=0.2.1-rc.2 <0.3.0 || >=0.3.0-rc.2 <0.4.0`。
 
 指定版本、卸载、开发期安装与不装 profile 直接试跑见[开发](docs/development.md)。
 
