@@ -29,7 +29,7 @@ function fakeReference(record, sessionId) {
  * @returns {object} 保留器与记录
  */
 function makeRetention() {
-  const record = { retained: [], released: [], states: [], dropped: [], references: new Map() }
+  const record = { retained: [], released: [], states: [], dropped: [], errors: [], references: new Map() }
   const retention = new SlotRetention({
     retain: (sessionId) => {
       record.retained.push(sessionId)
@@ -37,6 +37,7 @@ function makeRetention() {
     },
     onState: (sessionId, state) => { record.states.push([sessionId, state]) },
     onDrop: (sessionId) => { record.dropped.push(sessionId) },
+    onError: (message) => { record.errors.push(message) },
   })
   return { retention, record }
 }
@@ -132,11 +133,22 @@ test('宿主不认识会话 id 时不保留，状态保持未知', () => {
   assert.equal(retention.entries.size, 0)
 })
 
+/**
+ * 造一个不带任何回合事件的事件窗口。
+ * @returns {object} SessionEventWindow 假件
+ */
+function emptyWindow() {
+  return { entries: [], change: { kind: 'replace', entries: [] }, hasMore: false, revision: 0 }
+}
+
 test('保留成功后读到快照并继续订阅', async () => {
   const { retention, record } = makeRetention()
   retention.sync(new Set(['s1']))
   const { settle } = fakeReference(record, 's1')
-  settle({ session: { getSnapshot: () => ({ running: true, lastAgentError: null }), subscribe: () => () => {} } })
+  settle({
+    session: { getSnapshot: () => ({ running: true, lastAgentError: null }), subscribe: () => () => {} },
+    eventSource: { getSnapshot: emptyWindow, subscribe: () => () => {} },
+  })
   await flush()
   assert.deepEqual(record.states, [['s1', { running: true, failed: false }]])
 })
@@ -148,10 +160,135 @@ test('保留期间撤掉槽位：会话已释放就不再订阅它的快照', as
   retention.sync(new Set([]))
   assert.deepEqual(record.released, ['s1'])
   let subscribed = false
-  settle({ session: { getSnapshot: () => ({ running: false, lastAgentError: null }), subscribe: () => { subscribed = true; return () => {} } } })
+  settle({
+    session: { getSnapshot: () => ({ running: false, lastAgentError: null }), subscribe: () => { subscribed = true; return () => {} } },
+    eventSource: { getSnapshot: emptyWindow, subscribe: () => { subscribed = true; return () => {} } },
+  })
   await flush()
   assert.equal(subscribed, false)
   assert.deepEqual(record.states, [])
+})
+
+test('绑定没有 eventSource 时回落快照 lastAgentError，不报保留失败', async () => {
+  const { retention, record } = makeRetention()
+  retention.sync(new Set(['s1']))
+  const { settle } = fakeReference(record, 's1')
+  settle({
+    session: {
+      getSnapshot: () => ({ running: false, lastAgentError: '模型不可用' }),
+      subscribe: () => () => {},
+    },
+  })
+  await flush()
+  assert.deepEqual(record.states.at(-1), ['s1', { running: false, failed: true }])
+  assert.deepEqual(record.errors, [])
+  assert.equal(retention.entries.size, 1)
+})
+
+test('撤槽与销毁会移除 session 与 eventSource 的订阅', async () => {
+  const { retention, record } = makeRetention()
+  const sessionListeners = new Set()
+  const eventListeners = new Set()
+  let sessionUnsubscribed = 0
+  let eventUnsubscribed = 0
+  retention.sync(new Set(['s1']))
+  const { settle } = fakeReference(record, 's1')
+  settle({
+    session: {
+      getSnapshot: () => ({ running: false, lastAgentError: null }),
+      subscribe: (listener) => {
+        sessionListeners.add(listener)
+        return () => {
+          sessionListeners.delete(listener)
+          sessionUnsubscribed += 1
+        }
+      },
+    },
+    eventSource: {
+      getSnapshot: emptyWindow,
+      subscribe: (listener) => {
+        eventListeners.add(listener)
+        return () => {
+          eventListeners.delete(listener)
+          eventUnsubscribed += 1
+        }
+      },
+    },
+  })
+  await flush()
+  assert.equal(sessionListeners.size, 1)
+  assert.equal(eventListeners.size, 1)
+
+  retention.sync(new Set([]))
+  assert.equal(sessionListeners.size, 0)
+  assert.equal(eventListeners.size, 0)
+  assert.equal(sessionUnsubscribed, 1)
+  assert.equal(eventUnsubscribed, 1)
+
+  retention.sync(new Set(['s1']))
+  await flush()
+  assert.equal(sessionListeners.size, 1)
+  assert.equal(eventListeners.size, 1)
+  retention.dispose()
+  assert.equal(sessionListeners.size, 0)
+  assert.equal(eventListeners.size, 0)
+  assert.equal(sessionUnsubscribed, 2)
+  assert.equal(eventUnsubscribed, 2)
+})
+
+test('事件窗口的新回合冲掉旧失败，失败也会随 turn/end 落地', async () => {
+  const { retention, record } = makeRetention()
+  retention.sync(new Set(['s1']))
+  const { settle } = fakeReference(record, 's1')
+  const turnStart = () => ({ type: 'event', event: { type: 'turn/start', data: { turn: 2 } } })
+  const turnEnd = (reason) => ({ type: 'event', event: { type: 'turn/end', data: { turn: 2, reason } } })
+  const listeners = new Set()
+  let snapshot = { running: false, lastAgentError: '模型不可用' }
+  let window = {
+    entries: [turnEnd({ kind: 'error' })],
+    change: { kind: 'replace', entries: [] },
+    hasMore: false,
+    revision: 0,
+  }
+  const publish = (entries, change) => {
+    window = { entries: [...window.entries, ...entries], change, hasMore: false, revision: window.revision + 1 }
+    for (const listener of listeners) listener()
+  }
+  settle({
+    session: {
+      getSnapshot: () => snapshot,
+      subscribe: () => () => {},
+    },
+    eventSource: {
+      getSnapshot: () => window,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+    },
+  })
+  await flush()
+  assert.deepEqual(record.states.at(-1), ['s1', { running: false, failed: true }])
+
+  // 流式 chunk 之类的非边界追加不重算
+  const chunksBefore = record.states.length
+  publish([{ type: 'transient', event: { type: 'assistant/live-chunk' } }], {
+    kind: 'append',
+    entries: [{ type: 'transient', event: { type: 'assistant/live-chunk' } }],
+  })
+  assert.equal(record.states.length, chunksBefore)
+
+  // leader 用 message_worker 续聊：新回合开始 → 旧失败消失
+  snapshot = { running: true, lastAgentError: '模型不可用' }
+  const start = turnStart()
+  publish([start], { kind: 'append', entries: [start] })
+  assert.deepEqual(record.states.at(-1), ['s1', { running: true, failed: false }])
+
+  // 新回合成功结束：快照里的 lastAgentError 仍粘着，槽位也不再报失败
+  snapshot = { running: false, lastAgentError: '模型不可用' }
+  const end = turnEnd({ kind: 'completed' })
+  publish([end], { kind: 'append', entries: [end] })
+  assert.deepEqual(record.states.at(-1), ['s1', { running: false, failed: false }])
 })
 
 test('保留失败要报告，同一个会话只报一次', () => {
@@ -363,6 +500,7 @@ test('同一会话恢复后再失败，第二次仍能报告', () => {
         return {
           ready: Promise.resolve({
             session: { getSnapshot: () => ({ running: true }), subscribe: () => () => {} },
+            eventSource: { getSnapshot: emptyWindow, subscribe: () => () => {} },
           }),
           release: () => {},
         }

@@ -71,8 +71,14 @@ export const CARD_SIGNALS = Object.freeze([
  * 合并两个来源的会话状态。
  *
  * `status` 是宿主客户端状态存储给的会话状态（`SessionStatus`：权威运行态、
- * 待处理交互、未读确认），`snapshot` 是保留会话后从 `SessionSnapshot` 读到的
- * 失败信息——宿主没有在会话状态里带失败原因，那一项只能从会话快照取。
+ * 待处理交互、未读确认），`snapshot` 是保留会话的槽位状态：运行态来自
+ * `SessionSnapshot`，失败来自保留事件窗口里最近回合的结束原因（窗口没有回合
+ * 事件时才退回快照的 `lastAgentError`）。
+ *
+ * `running` 与 `failed` 不同时成立只是 `slotSessionState` 的槽位层不变量；本函数
+ * 在宿主 `status.running === true` 与快照 `failed === true` 同时存在时仍返回两者
+ * 同时 true。这是 board 层既有口径（`tests/board-projection.test.js` 固定）；当前
+ * 看板 pane 不注入 `useSessionStatus`，生产路径不经过该分支。
  *
  * 宿主给出运行态但它还没建立基线（`running` 为 `undefined`）时，状态判为未知：
  * 快照里的 `running` 对列表兜底出来的会话（如历史 subagent 时代的 worker）只是
