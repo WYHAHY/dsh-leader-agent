@@ -812,6 +812,29 @@ test('父子卡：done 父卡下的子卡不能单独重开，解除关系或重
   }
 })
 
+test('父子卡：归档只约束完成门禁，不级联归档子卡', async () => {
+  const { store, home } = await createStore()
+  try {
+    const activeParent = await store.create({ title: '活动父' })
+    const activeChild = await store.create({ title: '活动子', parentId: activeParent.id })
+    const archivedParent = await store.update({ id: activeParent.id, status: 'archived' })
+    assert.equal(archivedParent.status, 'archived')
+    const childAfterParentArchive = await store.get(activeChild.id)
+    assert.equal(childAfterParentArchive.status, 'active')
+    assert.equal(childAfterParentArchive.parentId, activeParent.id)
+
+    const doneParent = await store.create({ title: '完成父' })
+    const doneChild = await store.create({ title: '完成子', parentId: doneParent.id })
+    await store.update({ id: doneChild.id, status: 'done' })
+    await store.update({ id: doneParent.id, status: 'done' })
+    assert.equal((await store.update({ id: doneChild.id, status: 'archived' })).status, 'archived')
+    assert.equal((await store.get(doneParent.id)).status, 'done')
+    assert.equal((await store.update({ id: doneParent.id, status: 'archived' })).status, 'archived')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
 test('父子卡：含直接子卡的父卡不能删除，先删子卡后放行', async () => {
   const { store, home } = await createStore()
   try {
@@ -870,6 +893,23 @@ test('父子卡：卡片事实索引带直接父卡与直接子卡摘要', async
     const childFacts = store.cardIndex.get('worker')
     assert.equal(childFacts[0].parent.cardId, 'parent')
     assert.equal(childFacts[0].parent.title, '父')
+    assert.deepEqual(childFacts[0].children, [])
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('父子卡：正常父卡不进入事实索引，子卡事实仍带父卡摘要', async () => {
+  const { store, home } = await createStore()
+  try {
+    const parent = await store.create({ title: '父', projectId: 'p1' })
+    const child = await store.create({ title: '子', parentId: parent.id, projectId: 'p1' })
+    await store.bindSlot({ cardId: child.id, slot: 'dev', sessionId: 'worker-1' })
+
+    // 正常父卡不能绑槽位；cardIndex 里只有子卡会话，子卡事实带父卡摘要。
+    assert.equal(store.cardIndex.size, 1)
+    const childFacts = store.cardIndex.get('worker-1')
+    assert.equal(childFacts[0].parent.cardId, parent.id)
     assert.deepEqual(childFacts[0].children, [])
   } finally {
     await rm(home, { recursive: true, force: true })

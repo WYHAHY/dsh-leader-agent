@@ -136,7 +136,7 @@ test('渲染异常时记日志并返回空串，不打断 turn', () => {
   assert.match(lines[0], /索引坏了/)
 })
 
-test('父子关系：子卡附父卡摘要，父卡附直接子卡列表', () => {
+test('父子关系：子卡附父卡摘要，存量带槽位父卡附直接子卡列表', () => {
   const childText = renderCardContext({
     sessionId: 'session-a',
     cardIndex: new Map([['session-a', [binding({
@@ -147,6 +147,8 @@ test('父子关系：子卡附父卡摘要，父卡附直接子卡列表', () =>
   assert.match(childText, /父卡：#5 大任务（状态 active，cardId: parent-1）/)
   assert.match(childText, /父卡是聚合容器：不要给父卡派工/)
 
+  // 正常父卡不能绑槽位，不会进入 cardIndex；这里模拟存量「父卡带槽位」的
+  // legacy 坏状态，父卡附子卡列表分支只服务这种数据。
   const parentText = renderCardContext({
     sessionId: 'session-b',
     cardIndex: new Map([['session-b', [binding({
