@@ -286,7 +286,11 @@ test('项目会话标签栏：leader 标签与 worker 标签可切换、可关�
   // 右栏开关与会话「更多」都挂标签栏；原会话头菜单按钮让位，避免同一个菜单
   // 出现两次。控件坐标与同排对齐属于样式，不写进 e2e。
   const expandControl = page.locator('[data-sidebar-right-expand]:visible').first()
-  const headerMenuButtons = page.locator('[class*="headerMenuButton"]')
+  // 0.3.0 起宿主的会话头更多按钮走 contextMenu.button 工厂，稳定标记是
+  // data-context-menu-trigger；老版本仍是 headerMenuButton 类名。
+  const headerMenuButtons = page.locator(
+    '[data-dsh-leader-agent-tabs-column] [class*="headerMenuButton"], [data-dsh-leader-agent-tabs-column] [class*="headerUtilities"] [data-context-menu-trigger]',
+  )
   assert.equal(await headerMenuButtons.count(), 1, '会话头标题行原更多按钮应仍挂载，才能证明是隐藏而不是不存在')
 
   // 右栏开关被本插件钉进标签栏这一行（拖拽行）。Electron 的 app-region 是几何
@@ -306,7 +310,9 @@ test('项目会话标签栏：leader 标签与 worker 标签可切换、可关�
   console.log(`[e2e] 右栏开关在标签栏 column 内 ${expandInsideColumn}`)
   assert.equal(expandInsideColumn, true, '右栏开关必须在本插件的标签栏 column 内')
   assert.equal(
-    await page.locator('[class*="headerMenuButton"]:visible').count(),
+    await page.locator(
+      '[data-dsh-leader-agent-tabs-column] [class*="headerMenuButton"]:visible, [data-dsh-leader-agent-tabs-column] [class*="headerUtilities"] [data-context-menu-trigger]:visible',
+    ).count(),
     0,
     '会话头标题行里的更多按钮应让位给标签栏，避免同一个菜单出现两次',
   )
