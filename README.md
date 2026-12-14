@@ -59,7 +59,7 @@ dsh plugin --profile web add dsh-leader-agent
 dsh web
 ```
 
-需要 dsh `>=0.2.1-rc.2 <0.3.0 || >=0.3.0-rc.2 <0.4.0`。指定版本、卸载、开发安装与无 profile 试跑见[开发](docs/development.md)。
+需要 dsh `>=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0`。指定版本、卸载、开发安装与无 profile 试跑见[开发](docs/development.md)。
 
 ### 桌面版安装（独立 profile）
 
@@ -146,7 +146,7 @@ Windows / Linux 换成安装目录里对应的 `runtime/cli/bin/dsh`；`DSH_HOME
 <details>
 <summary><b>需要什么版本的 dsh？headless / SDK 能用吗？</b></summary>
 
-dsh `>=0.2.1-rc.2 <0.3.0 || >=0.3.0-rc.2 <0.4.0`。后台编排要有长驻宿主接收回报，**web / desktop / sdk 可以，headless 不行**——它是一次性 CLI，进程退出就没人接回报了。
+dsh `>=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0`。后台编排要有长驻宿主接收回报，**web / desktop / sdk 可以，headless 不行**——它是一次性 CLI，进程退出就没人接回报了。
 
 </details>
 
