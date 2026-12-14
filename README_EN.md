@@ -59,7 +59,7 @@ dsh plugin --profile web add dsh-leader-agent
 dsh web
 ```
 
-Requires dsh `>=0.2.1-rc.2 <0.3.0`. Pinning a version, uninstalling, development installs and running without a profile are covered in [Development](docs/development.md).
+Requires dsh `>=0.2.1-rc.2 <0.3.0 || >=0.3.0-rc.2 <0.4.0`. Pinning, uninstalling, dev installs and no-profile runs: [Development](docs/development.md).
 
 ### Desktop install (separate profile)
 
@@ -152,7 +152,7 @@ When worktrees are used, the executor creates them inside the project folder acc
 <details>
 <summary><b>Which dsh version? Can I use headless or the SDK?</b></summary>
 
-dsh `>=0.2.1-rc.2 <0.3.0`. Background orchestration needs a long-lived host to receive reports: **web / desktop / sdk work, headless does not** — it is a one-shot CLI, and once the process exits nothing receives the reports.
+dsh `>=0.2.1-rc.2 <0.3.0 || >=0.3.0-rc.2 <0.4.0`. Background orchestration needs a long-lived host to receive reports: **web / desktop / sdk work, headless does not** — it is a one-shot CLI, and once the process exits nothing receives the reports.
 
 </details>
 
