@@ -254,6 +254,19 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
         if (status === 'done' && card.status !== 'done') {
           assertChildrenDone(store.cards, card)
         }
+        // 反向也收口：父卡已关闭时子卡不能单独重开，否则「done 父卡 + active 子卡」
+        // 会把看板投影成孤儿子卡，父子关系名存实亡。同次解除父子关系时按新关系判。
+        const nextParentId = parentId === null
+          ? undefined
+          : typeof parentId === 'string' ? parentId.trim() : card.parentId
+        if (status === 'active' && card.status === 'done' && typeof nextParentId === 'string') {
+          const parent = store.cards.find((item) => item.id === nextParentId)
+          if (parent !== undefined && parent.status !== 'active') {
+            throw new Error(
+              `父卡 #${parent.number} 已${parent.status === 'done' ? '完成' : '归档'}，子卡不能单独重开；请先 update_card 把父卡改回 active`,
+            )
+          }
+        }
         // 释放只由状态变更触发：卡仍 active 时清掉某个角色会丢掉「谁在服务」，
         // 而这张卡之后还要靠槽位找回执行者；换人只能把该角色替换成新会话。
         // 同次把状态改成 done / archived 是关闭卡片，下面的自动释放照常生效。
@@ -671,6 +684,12 @@ function assertValidParent(cards, card, parentId, projectId) {
     throw new Error(
       `任务只支持一层子任务：${card.id} 已有 ${childCount} 张直接子卡，不能再挂到别的卡下。`
       + '若确实要它成为子任务，请先把这些子卡的 parentId 改到目标父卡、或删除后再试',
+    )
+  }
+  if (parent.status !== 'active') {
+    throw new Error(
+      `父卡 #${parent.number} 已${parent.status === 'done' ? '完成' : '归档'}，不能再挂子任务；`
+      + '请先 update_card 把父卡改回 active，或改用另一张进行中的卡',
     )
   }
 }

@@ -648,7 +648,7 @@ test('父子卡：建子卡落 parentId，子卡列表反向派生', async () =>
   }
 })
 
-test('父子卡：父卡引用校验覆盖自引用、不存在、跨项目与一层', async () => {
+test('父子卡：父卡引用校验覆盖自引用、不存在、跨项目、一层与已关闭', async () => {
   const { store, home } = await createStore()
   try {
     const parent = await store.create({ title: '父', projectId: 'p1' })
@@ -685,15 +685,18 @@ test('父子卡：父卡引用校验覆盖自引用、不存在、跨项目与�
       /父子关系成环/,
     )
 
-    // 与 candyapp 一致：父卡自身状态不阻断挂子卡（done / archived 父卡都允许）
     const doneParent = await store.create({ title: '已完成父卡', projectId: 'p1' })
     await store.update({ id: doneParent.id, status: 'done' })
-    const underDone = await store.create({ title: '已完成父卡下的子卡', parentId: doneParent.id, projectId: 'p1' })
-    assert.equal(underDone.parentId, doneParent.id)
+    await assert.rejects(
+      () => store.create({ title: 'x', parentId: doneParent.id, projectId: 'p1' }),
+      /已完成.*不能再挂子任务/,
+    )
     const archivedParent = await store.create({ title: '归档父卡', projectId: 'p1' })
     await store.update({ id: archivedParent.id, status: 'archived' })
-    const underArchived = await store.create({ title: '归档父卡下的子卡', parentId: archivedParent.id, projectId: 'p1' })
-    assert.equal(underArchived.parentId, archivedParent.id)
+    await assert.rejects(
+      () => store.create({ title: 'x', parentId: archivedParent.id, projectId: 'p1' }),
+      /已归档.*不能再挂子任务/,
+    )
   } finally {
     await rm(home, { recursive: true, force: true })
   }
@@ -774,7 +777,7 @@ test('父子卡：全部直接子卡 done 才允许完成父卡，归档子卡�
   }
 })
 
-test('父子卡：done 父卡下的子卡可以单独重开，父子关系保留', async () => {
+test('父子卡：done 父卡下的子卡不能单独重开，解除关系或重开父卡后放行', async () => {
   const { store, home } = await createStore()
   try {
     const parent = await store.create({ title: '父' })
@@ -782,13 +785,19 @@ test('父子卡：done 父卡下的子卡可以单独重开，父子关系保留
     await store.update({ id: child.id, status: 'done' })
     await store.update({ id: parent.id, status: 'done' })
 
-    // candyapp 不拦子卡单独重开：看板投影会把 active 子卡提升为根卡
-    const reopened = await store.update({ id: child.id, status: 'active' })
+    await assert.rejects(
+      () => store.update({ id: child.id, status: 'active' }),
+      /父卡 #1 已完成，子卡不能单独重开/,
+    )
+    const reopened = await store.update({ id: child.id, status: 'active', parentId: null })
     assert.equal(reopened.status, 'active')
-    assert.equal(reopened.parentId, parent.id)
+    assert.equal('parentId' in reopened, false)
 
-    const detached = await store.update({ id: child.id, parentId: null })
-    assert.equal('parentId' in detached, false)
+    // 重新挂回 done 父卡下时父卡仍关闭：写入关系本身允许，但重开状态已在上一步完成
+    await assert.rejects(
+      () => store.update({ id: child.id, parentId: parent.id }),
+      /已完成.*不能再挂子任务/,
+    )
   } finally {
     await rm(home, { recursive: true, force: true })
   }

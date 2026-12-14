@@ -57,8 +57,8 @@ worker 已在跑时，`message_worker` 也能带 `model` / `effort`；裸模型 
 
 卡片记录任务事实，按项目归属，编号全局递增、不复用。
 
-- `create_card`：建卡，`title` 必填，`spec` 写目标、范围与验收。可带 `parentId` 建子任务（一层）；父卡可绑 worker，子卡全 done 才完成。仅 Leader 能建。
-- `update_card`：改卡；改内容带 `expectedRevision` 防并发覆盖。`parentId` 三态：传父卡 id 挂成子任务、传 `null` 解除、省略不动。worker 也能用，但只能改自己挂着的卡，且只能动 `links`——标题、规格、状态、分类、排序、父子关系与槽位归 Leader。
+- `create_card`：建卡，`title` 必填，`spec` 写目标、范围与验收。`parentId` 可传父卡 id 或同项目编号 `#126`/`126` 建一层子任务；父卡可绑 worker，子卡全 done 才完成。仅 Leader 能建。
+- `update_card`：改卡；改内容带 `expectedRevision` 防并发覆盖。`parentId` 三态：传父卡 id 或同项目编号 `#126`/`126` 挂子任务、传 `null` 解除、省略不动。worker 只能改自己挂着的卡的 `links`；其余字段与父子关系归 Leader。
 - `list_cards`：查卡，默认只列本项目 `active` 卡，一页 20 张；传 `cardId` 读单卡，`scope=all` 跨项目。只有 Leader 能列。
 - `read_card`：worker 找回自己任务的入口；不传 id 时读唯一绑定的卡。
 
