@@ -174,7 +174,7 @@ npm run e2e                       # 浏览器 e2e（真实宿主 + 本地 mock�
 欢迎本插件用户，以及对前沿 Agent 开发、多 Agent 编排感兴趣的朋友入群讨论：
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/85e6b2950aeef8f728e8b786915e3e5433395188/docs/assets/readme/wechat-group.jpg" alt="dsh-leader-agent 微信群二维码" width="320">
+  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/94b3780161cdb311dc1a768af41b5913e5bdb770/docs/assets/readme/wechat-group.jpg" alt="dsh-leader-agent 微信群二维码" width="320">
 </p>
 
 二维码 7 天内有效，过期后会更新。

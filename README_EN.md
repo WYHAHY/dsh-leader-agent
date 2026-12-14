@@ -174,7 +174,7 @@ Read [AGENTS.md](AGENTS.md) before changing code: worktree discipline, verificat
 Users of the plugin and anyone interested in frontier agent development and multi-agent orchestration are welcome in the WeChat group:
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/85e6b2950aeef8f728e8b786915e3e5433395188/docs/assets/readme/wechat-group.jpg" alt="dsh-leader-agent WeChat group QR code" width="320">
+  <img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/94b3780161cdb311dc1a768af41b5913e5bdb770/docs/assets/readme/wechat-group.jpg" alt="dsh-leader-agent WeChat group QR code" width="320">
 </p>
 
 The QR code expires after 7 days and is refreshed.
