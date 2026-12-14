@@ -242,7 +242,6 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
         if (status !== undefined && !CARD_STATUSES.includes(status)) {
           throw new Error(`卡片状态非法：${String(status)}`)
         }
-        const children = store.cards.filter((item) => item.parentId === id)
         // parentId 三态：字符串设置/替换父卡、null 解除、不传不动。校验放在写入前，
         // 与建卡共用同一套规则（同项目、一层子任务、父卡可接子任务）。
         if (parentId !== undefined && parentId !== null) {
@@ -254,13 +253,6 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
         // 完成父卡前必须全部直接子卡 done：归档子卡也算未完成，父卡不能假装验收。
         if (status === 'done' && card.status !== 'done') {
           assertChildrenDone(store.cards, card)
-        }
-        // 父卡是聚合容器，不直接派工：含子卡的卡不能再挂执行者（与 candyapp 的
-        // assertCardAcceptsSlot 同口径）。先绑槽位后挂子卡的卡允许存在。
-        if (slots !== undefined && Object.keys(slots).length > 0 && children.length > 0) {
-          throw new Error(
-            `卡片 #${card.number} 含 ${children.length} 张直接子卡，父卡是聚合容器、不直接派工；请把执行者绑到具体子卡`,
-          )
         }
         // 释放只由状态变更触发：卡仍 active 时清掉某个角色会丢掉「谁在服务」，
         // 而这张卡之后还要靠槽位找回执行者；换人只能把该角色替换成新会话。
@@ -387,14 +379,6 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
         const store = await readStore(file, recoverFromCorruption, io)
         const card = store.cards.find((item) => item.id === cardId)
         if (card === undefined) throw new Error(`卡片不存在：${cardId}`)
-        // 父卡是聚合容器，不直接派工。这条必须落在唯一绑卡入口上：派工、改卡、
-        // 建卡三条路径最终都走这里，漏一条就会给父卡挂上执行者。
-        const childCount = store.cards.filter((item) => item.parentId === cardId).length
-        if (childCount > 0) {
-          throw new Error(
-            `卡片 #${card.number} 含 ${childCount} 张直接子卡，父卡是聚合容器、不直接派工；请把 worker 绑到具体子卡`,
-          )
-        }
         // 关闭即释放执行者：绑定一个 done 卡会让它绕过投递门禁（门禁按 active
         // 过滤）、却仍然通过 cardIndex 继续给会话注入卡片事实。
         assertActiveForBinding(card, '绑执行者')

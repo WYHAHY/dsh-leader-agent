@@ -59,7 +59,7 @@ export function renderCardContext({ sessionId, cardIndex }) {
       lines.push(
         '',
         `父卡：#${parent.number} ${parent.title}（状态 ${parent.status}，cardId: ${parent.cardId}）。`
-        + '父卡是聚合容器：不要给父卡派工，全部直接子卡 done 后由 leader 显式完成父卡。',
+        + '父卡同样可能有自己的执行者；父卡完成仍要求全部直接子卡 done，之后由 leader 显式完成父卡。',
       )
     }
     const children = Array.isArray(binding.children) ? binding.children : []
@@ -68,7 +68,7 @@ export function renderCardContext({ sessionId, cardIndex }) {
         '',
         '### 直接子卡',
         '',
-        '（全部直接子卡 done 后本卡才允许完成；父卡是聚合容器，不直接派工。）',
+        '（全部直接子卡 done 后本卡才允许完成；本卡自己也可以绑定执行者。）',
         '',
       )
       for (const child of children) {

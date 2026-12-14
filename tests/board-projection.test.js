@@ -540,3 +540,20 @@ test('父子投影：active 卡排序用父卡的聚合信号', () => {
   )
   assert.deepEqual(sorted.map((item) => item.id), ['p', 'i'])
 })
+
+test('父子投影：父卡自己的槽位与直接子卡一起聚合', () => {
+  const parent = card({ id: 'p', slots: { dev: { sessionId: 'own' } } })
+  const doneKid = card({ id: 'd', status: 'done', parentId: 'p' })
+  const runKid = card({ id: 'r', parentId: 'p', slots: { dev: { sessionId: 'kid' } } })
+
+  // 子卡全 done：父卡自己的活跃状态优先；idle / unknown / none 回落 ready
+  assert.equal(cardSignal(parent, states([['own', sessionState({ running: true })]]), [doneKid]), 'running')
+  assert.equal(cardSignal(parent, states([['own', sessionState({ waiting: true })]]), [doneKid]), 'waiting')
+  assert.equal(cardSignal(parent, states([['own', sessionState({ failed: true })]]), [doneKid]), 'attention')
+  assert.equal(cardSignal(parent, states([['own', sessionState({})]]), [doneKid]), 'ready')
+  assert.equal(cardSignal(parent, states([['own', sessionState({ running: false })]]), [doneKid]), 'ready')
+
+  // 子卡未全 done：父卡与子卡取最差信号
+  assert.equal(cardSignal(parent, states([['own', sessionState({})], ['kid', sessionState({ running: true })]]), [runKid]), 'running')
+  assert.equal(cardSignal(parent, states([['own', sessionState({ waiting: true })], ['kid', sessionState({ running: true })]]), [runKid]), 'waiting')
+})

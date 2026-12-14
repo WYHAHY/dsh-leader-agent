@@ -246,9 +246,11 @@ export function cardKind(card) {
  * 需注意压过执行中：失败是更该先看的事实，worker 可能还在跑但已经错了。
  * 卡片本体不存信号——信号由会话状态实时推导。
  *
- * 父卡有子卡时由直接子卡聚合：全部子卡 done 是 `ready`（待验收，不是 done），
- * 否则取 active 子卡里最差的一档；父卡自己的槽位不参与——存储层已禁止父卡绑
- * 执行者。没有子卡时行为与单卡完全一致。
+ * 父卡有子卡时，自己的槽位与直接子卡一起参与聚合：取两边最差的一档。全部
+ * 直接子卡 done 时，父卡自己的 waiting / attention / running / unread 仍优先
+ * 显示；若父卡槽位为空闲、未派工或读不到状态，则显示 `ready`（待验收，不是
+ * done）。这样父卡绑 worker 与不绑 worker 都有明确口径。没有子卡时行为与单卡
+ * 完全一致。
  *
  * @param {object} card - 卡片
  * @param {ReadonlyMap<string, BoardSessionState>} states - 会话 id 到状态
@@ -257,31 +259,33 @@ export function cardKind(card) {
  */
 export function cardSignal(card, states, childCards = []) {
   if (card?.status === 'done') return 'none'
-  if (childCards.length > 0) {
-    const active = childCards.filter((child) => child?.status === 'active')
-    if (active.length === 0) {
-      return childCards.every((child) => child?.status === 'done') ? 'ready' : 'none'
-    }
-    let best = 'none'
-    let bestRank = signalRank('none')
-    for (const child of active) {
-      const signal = cardSignal(child, states)
-      const rank = signalRank(signal)
-      if (rank < bestRank) {
-        best = signal
-        bestRank = rank
-      }
-    }
-    return best
-  }
-  const slots = slotViewsForCard(card, states)
-  if (slots.length === 0) return 'none'
-  let best = 'none'
-  let bestRank = signalRank('none')
-  for (const slot of slots) {
+  const own = slotViewsForCard(card, states)
+  let ownSignal = 'none'
+  let ownRank = signalRank('none')
+  for (const slot of own) {
     const rank = signalRank(slot.state)
+    if (rank < ownRank) {
+      ownSignal = slot.state
+      ownRank = rank
+    }
+  }
+  if (childCards.length === 0) return ownSignal
+
+  const active = childCards.filter((child) => child?.status === 'active')
+  if (childCards.every((child) => child?.status === 'done')) {
+    return ownSignal === 'waiting' || ownSignal === 'attention'
+      || ownSignal === 'running' || ownSignal === 'unread'
+      ? ownSignal
+      : 'ready'
+  }
+
+  let best = ownSignal
+  let bestRank = ownRank
+  for (const child of active) {
+    const signal = cardSignal(child, states)
+    const rank = signalRank(signal)
     if (rank < bestRank) {
-      best = slot.state
+      best = signal
       bestRank = rank
     }
   }

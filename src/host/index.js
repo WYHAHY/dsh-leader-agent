@@ -297,7 +297,6 @@ export function apply(ctx) {
     // 都不能拿来绑 worker。
     resolveProject,
     getCard: (cardId) => cards.get(cardId),
-    listCards: () => cards.list(),
     getAutoResumeLimit: () => settings.get().autoResumeLimit,
     logger,
   })

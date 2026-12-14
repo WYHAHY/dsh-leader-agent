@@ -80,6 +80,7 @@ function seedCards(home, leaderSessionId) {
     cards: [
       card(ACTIVE_PARENT, 1, '父任务：拆分交付', 'active', {
         kind: '研发',
+        slots: { review: { sessionId: leaderSessionId } },
         links: [{ id: 'link-parent', label: 'Issue #42', url: 'https://example.com/issues/42' }],
       }),
       card('e2e-child-active', 2, '子任务：实现', 'active', {
@@ -164,6 +165,8 @@ test('看板父子卡：子卡嵌在父卡内、可收起展开、点子卡开�
   })
   // 子卡不占根行：根级没有 data-board-child
   assert.equal(await page.locator('.dsh-leader-agent-board-group > [data-board-child]').count(), 0)
+  // 父卡自己的执行者槽位也要渲染：父卡可以绑 worker，不只是聚合容器
+  assert.equal(await activeParent.locator('.dsh-leader-agent-board-card-parent-head .dsh-leader-agent-board-slot').count(), 1)
   // 进度 1/2 与读屏文案「子任务」都要在
   assert.equal((await activeParent.innerText()).includes('1/2'), true, '父卡头部应显示完成进度 1/2')
   assert.equal((await activeParent.innerText()).includes('子任务'), true, '子卡应有读屏可见的归属文案')

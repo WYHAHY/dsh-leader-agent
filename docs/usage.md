@@ -57,7 +57,7 @@ worker 已在跑时，`message_worker` 也能带 `model` / `effort`；裸模型 
 
 卡片记录任务事实，按项目归属，编号全局递增、不复用。
 
-- `create_card`：建卡，`title` 必填，`spec` 写目标、范围与验收。可带 `parentId` 建子任务（只一层）；父卡只做聚合，不直接派工。只有 Leader 能建。
+- `create_card`：建卡，`title` 必填，`spec` 写目标、范围与验收。可带 `parentId` 建子任务（一层）；父卡可绑 worker，子卡全 done 才完成。仅 Leader 能建。
 - `update_card`：改卡；改内容带 `expectedRevision` 防并发覆盖。`parentId` 三态：传父卡 id 挂成子任务、传 `null` 解除、省略不动。worker 也能用，但只能改自己挂着的卡，且只能动 `links`——标题、规格、状态、分类、排序、父子关系与槽位归 Leader。
 - `list_cards`：查卡，默认只列本项目 `active` 卡，一页 20 张；传 `cardId` 读单卡，`scope=all` 跨项目。只有 Leader 能列。
 - `read_card`：worker 找回自己任务的入口；不传 id 时读唯一绑定的卡。
@@ -74,7 +74,7 @@ worker 已在跑时，`message_worker` 也能带 `model` / `effort`；裸模型 
 - 详情：说明与链接可编辑；页脚可删除卡片（二次确认、硬删、编号不复用）。点链接新标签打开，点会话入口进对应会话。
 - 信号灯：等你输入 / 需注意 / 执行中 / 未读 / 空闲 / 待验收 / 状态未知 / 无信号。
 - 模式：设置 → Leader Agent → 任务看板，选「工作模式」或「炫酷模式」。炫酷是演示用的线路图。
-- 子卡全部 `done` 时父卡显示「待验收」，不会自动完成；done 区的父卡默认收起，展开看子卡。已归档的卡不在看板渲染。
+- 子卡全 `done`、父卡无待处理信号时显示待验收，不自动完成；done 区的父卡默认收起，展开看子卡。已归档的卡不在看板渲染。
 
 ## 项目管理
 

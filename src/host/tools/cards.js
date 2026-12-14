@@ -503,7 +503,7 @@ export function createCreateCardTool({ store, resolveProject, canWrite, isWorker
   return {
     name: 'create_card',
     description:
-      '建立一张任务看板卡片。卡片是 leader 维护的任务事实，编号自动分配且永不复用，可用返回的 number 引用。worker 不建卡：新任务由 leader 建卡并派工。可用 parentId 建成子任务；父卡只做聚合与验收，不直接派工，全部直接子卡 done 后才允许完成。',
+      '建立一张任务看板卡片。卡片是 leader 维护的任务事实，编号自动分配且永不复用，可用返回的 number 引用。worker 不建卡：新任务由 leader 建卡并派工。可用 parentId 建成子任务；父卡也可以绑定执行者，全部直接子卡 done 后才允许完成。',
     parameters: {
       type: 'object',
       properties: {
@@ -518,7 +518,7 @@ export function createCreateCardTool({ store, resolveProject, canWrite, isWorker
         },
         parentId: {
           type: 'string',
-          description: '父卡引用（可选）：cardId 或编号（#126 / 126），仅限同项目。把这张卡建成子任务。父卡是聚合容器：全部直接子卡 done 后才允许完成，含子卡的父卡不直接派工。只支持一层子任务：parentId 必须指向一张没有父卡的卡。',
+          description: '父卡引用（可选）：cardId 或编号（#126 / 126），仅限同项目。把这张卡建成子任务。父卡是聚合容器：全部直接子卡 done 后才允许完成；父卡同样可以绑定执行者。只支持一层子任务：parentId 必须指向一张没有父卡的卡。',
         },
         links: {
           type: 'array',
@@ -716,7 +716,7 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
         },
         parentId: {
           type: ['string', 'null'],
-          description: '父子关系三态：传父卡引用（cardId 或编号 #126 / 126）把本卡挂到该父卡下（只限同项目、该父卡没有父卡）、传 null 解除父子关系、省略不动。只支持一层子任务；含直接子卡的父卡不直接派工，全部直接子卡 done 后才允许把父卡置 done。',
+          description: '父子关系三态：传父卡引用（cardId 或编号 #126 / 126）把本卡挂到该父卡下（只限同项目、该父卡没有父卡）、传 null 解除父子关系、省略不动。只支持一层子任务；全部直接子卡 done 后才允许把父卡置 done，父卡同样可以绑定执行者。',
         },
         sortOrder: { type: 'number', description: '手动排序序号（小的在前）。' },
       },

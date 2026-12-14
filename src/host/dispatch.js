@@ -278,7 +278,6 @@ export function buildWorkerReport(outcome, record) {
  * @param {(sessionId: string) => Promise<unknown>} [options.detachCardSlot] - 回滚时摘掉卡槽位；缺省时只记日志
  * @param {(sessionId: string | undefined) => Promise<object | undefined>} [options.resolveProject] - 调用方会话所属项目；与 `getCard` 一起校验绑卡归属
  * @param {(cardId: string) => Promise<object | undefined>} [options.getCard] - 按 id 读卡；派工绑卡前校验归属与状态
- * @param {() => Promise<object[]>} [options.listCards] - 列出全部卡片；派工绑卡前判断目标卡是否已含子卡
  * @param {number} [options.stallThresholdMs] - 多久没有回报算可能卡住
  * @param {number} [options.stallTickMs] - 巡查节拍间隔
  * @param {() => number} [options.now] - 当前时刻（测试注入）
@@ -300,7 +299,6 @@ export function createDispatcher({
   detachCardSlot,
   resolveProject,
   getCard,
-  listCards,
   stallThresholdMs = STALL_THRESHOLD_MS,
   stallTickMs = STALL_TICK_MS,
   now = Date.now,
@@ -1084,16 +1082,6 @@ export function createDispatcher({
     }
     if (card.status === 'done') {
       throw new Error(`spawn_worker: 卡片 ${cardId} 已关闭（done），关闭即释放执行者，不能再绑新 worker；要重新指派请先 update_card 把状态改回 active`)
-    }
-    // 父卡是聚合容器，不直接派工：先拦住，避免建完会话再回滚。存储层 `bindSlot`
-    // 还有同一道闸，漏传 `listCards` 的装配也不会写出坏状态。
-    if (typeof listCards === 'function') {
-      const children = (await listCards()).filter((item) => item.parentId === cardId)
-      if (children.length > 0) {
-        throw new Error(
-          `spawn_worker: 卡片 #${card.number} 含 ${children.length} 张直接子卡，父卡是聚合容器、不直接派工；请派工到具体子卡`,
-        )
-      }
     }
     const project = await resolveProject?.(parent?.id)
     const owner = typeof card.projectId === 'string' ? card.projectId : ''

@@ -699,27 +699,20 @@ test('父子卡：父卡引用校验覆盖自引用、不存在、跨项目与�
   }
 })
 
-test('父子卡：先绑执行者后挂子卡允许，但含子卡的父卡不能再新绑槽位', async () => {
+test('父子卡：父卡也能绑定执行者，先绑后挂与先挂后绑都允许', async () => {
   const { store, home } = await createStore()
   try {
-    // 与 candyapp 的 assertCardAcceptsSlot 同口径：只在「往已含子卡的卡上绑槽位」
-    // 时拒绝；先绑槽位、后挂子卡的卡允许存在。
     const bound = await store.create({ title: '已派工', slots: { dev: { sessionId: 's1' } } })
     const child = await store.create({ title: '子', parentId: bound.id })
     assert.equal(child.parentId, bound.id)
 
     const parent = await store.create({ title: '父' })
     await store.create({ title: '子', parentId: parent.id })
-    await assert.rejects(
-      () => store.bindSlot({ cardId: parent.id, slot: 'dev', sessionId: 's2' }),
-      /父卡是聚合容器、不直接派工/,
-    )
-    await assert.rejects(
-      () => store.update({ id: parent.id, slots: { dev: { sessionId: 's3' } } }),
-      /父卡是聚合容器、不直接派工/,
-    )
+    const boundParent = await store.bindSlot({ cardId: parent.id, slot: 'dev', sessionId: 's2' })
+    assert.equal(boundParent.slots.dev.sessionId, 's2')
+    const updatedParent = await store.update({ id: parent.id, slots: { dev: { sessionId: 's3' } } })
+    assert.equal(updatedParent.slots.dev.sessionId, 's3')
 
-    // 先绑卡再挂子卡：与 candyapp 一致，不阻断
     const lateParent = await store.create({ title: '晚父', slots: { dev: { sessionId: 's4' } } })
     const lateChild = await store.create({ title: '晚子', parentId: lateParent.id })
     assert.equal(lateChild.parentId, lateParent.id)
