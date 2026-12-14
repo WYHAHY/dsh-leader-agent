@@ -648,7 +648,7 @@ test('父子卡：建子卡落 parentId，子卡列表反向派生', async () =>
   }
 })
 
-test('父子卡：父卡引用校验覆盖自引用、不存在、跨项目、一层与已关闭', async () => {
+test('父子卡：父卡引用校验覆盖自引用、不存在、跨项目与一层', async () => {
   const { store, home } = await createStore()
   try {
     const parent = await store.create({ title: '父', projectId: 'p1' })
@@ -685,31 +685,28 @@ test('父子卡：父卡引用校验覆盖自引用、不存在、跨项目、�
       /父子关系成环/,
     )
 
+    // 与 candyapp 一致：父卡自身状态不阻断挂子卡（done / archived 父卡都允许）
     const doneParent = await store.create({ title: '已完成父卡', projectId: 'p1' })
     await store.update({ id: doneParent.id, status: 'done' })
-    await assert.rejects(
-      () => store.create({ title: 'x', parentId: doneParent.id, projectId: 'p1' }),
-      /已完成.*不能再挂子任务/,
-    )
+    const underDone = await store.create({ title: '已完成父卡下的子卡', parentId: doneParent.id, projectId: 'p1' })
+    assert.equal(underDone.parentId, doneParent.id)
     const archivedParent = await store.create({ title: '归档父卡', projectId: 'p1' })
     await store.update({ id: archivedParent.id, status: 'archived' })
-    await assert.rejects(
-      () => store.create({ title: 'x', parentId: archivedParent.id, projectId: 'p1' }),
-      /已归档.*不能再挂子任务/,
-    )
+    const underArchived = await store.create({ title: '归档父卡下的子卡', parentId: archivedParent.id, projectId: 'p1' })
+    assert.equal(underArchived.parentId, archivedParent.id)
   } finally {
     await rm(home, { recursive: true, force: true })
   }
 })
 
-test('父子卡：已绑执行者的卡不能当父卡，父卡也不能再绑槽位', async () => {
+test('父子卡：先绑执行者后挂子卡允许，但含子卡的父卡不能再新绑槽位', async () => {
   const { store, home } = await createStore()
   try {
+    // 与 candyapp 的 assertCardAcceptsSlot 同口径：只在「往已含子卡的卡上绑槽位」
+    // 时拒绝；先绑槽位、后挂子卡的卡允许存在。
     const bound = await store.create({ title: '已派工', slots: { dev: { sessionId: 's1' } } })
-    await assert.rejects(
-      () => store.create({ title: '子', parentId: bound.id }),
-      /已绑执行者，不能作为父卡/,
-    )
+    const child = await store.create({ title: '子', parentId: bound.id })
+    assert.equal(child.parentId, bound.id)
 
     const parent = await store.create({ title: '父' })
     await store.create({ title: '子', parentId: parent.id })
@@ -722,12 +719,10 @@ test('父子卡：已绑执行者的卡不能当父卡，父卡也不能再绑�
       /父卡是聚合容器、不直接派工/,
     )
 
-    // 先绑卡再挂子卡同样被拒：父卡一旦有子卡就不能留着执行者
+    // 先绑卡再挂子卡：与 candyapp 一致，不阻断
     const lateParent = await store.create({ title: '晚父', slots: { dev: { sessionId: 's4' } } })
-    await assert.rejects(
-      () => store.create({ title: '晚子', parentId: lateParent.id }),
-      /已绑执行者，不能作为父卡/,
-    )
+    const lateChild = await store.create({ title: '晚子', parentId: lateParent.id })
+    assert.equal(lateChild.parentId, lateParent.id)
   } finally {
     await rm(home, { recursive: true, force: true })
   }
@@ -786,7 +781,7 @@ test('父子卡：全部直接子卡 done 才允许完成父卡，归档子卡�
   }
 })
 
-test('父子卡：done 父卡下的子卡不能单独重开，解除关系或重开父卡后放行', async () => {
+test('父子卡：done 父卡下的子卡可以单独重开，父子关系保留', async () => {
   const { store, home } = await createStore()
   try {
     const parent = await store.create({ title: '父' })
@@ -794,19 +789,13 @@ test('父子卡：done 父卡下的子卡不能单独重开，解除关系或重
     await store.update({ id: child.id, status: 'done' })
     await store.update({ id: parent.id, status: 'done' })
 
-    await assert.rejects(
-      () => store.update({ id: child.id, status: 'active' }),
-      /父卡 #1 已完成，子卡不能单独重开/,
-    )
-    const reopened = await store.update({ id: child.id, status: 'active', parentId: null })
+    // candyapp 不拦子卡单独重开：看板投影会把 active 子卡提升为根卡
+    const reopened = await store.update({ id: child.id, status: 'active' })
     assert.equal(reopened.status, 'active')
-    assert.equal('parentId' in reopened, false)
+    assert.equal(reopened.parentId, parent.id)
 
-    // 重新挂回 done 父卡下时父卡仍关闭：写入关系本身允许，但重开状态已在上一步完成
-    await assert.rejects(
-      () => store.update({ id: child.id, parentId: parent.id }),
-      /已完成.*不能再挂子任务/,
-    )
+    const detached = await store.update({ id: child.id, parentId: null })
+    assert.equal('parentId' in detached, false)
   } finally {
     await rm(home, { recursive: true, force: true })
   }
@@ -899,18 +888,34 @@ test('父子卡：卡片事实索引带直接父卡与直接子卡摘要', async
   }
 })
 
-test('父子卡：正常父卡不进入事实索引，子卡事实仍带父卡摘要', async () => {
+test('父子卡：只给子卡绑槽位时父卡不进入事实索引', async () => {
   const { store, home } = await createStore()
   try {
     const parent = await store.create({ title: '父', projectId: 'p1' })
     const child = await store.create({ title: '子', parentId: parent.id, projectId: 'p1' })
     await store.bindSlot({ cardId: child.id, slot: 'dev', sessionId: 'worker-1' })
 
-    // 正常父卡不能绑槽位；cardIndex 里只有子卡会话，子卡事实带父卡摘要。
+    // 只给子卡绑槽位时，cardIndex 里只有子卡会话；子卡事实带父卡摘要。
     assert.equal(store.cardIndex.size, 1)
     const childFacts = store.cardIndex.get('worker-1')
     assert.equal(childFacts[0].parent.cardId, parent.id)
     assert.deepEqual(childFacts[0].children, [])
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+
+test('父子卡：先绑槽位后挂子卡的父卡进入事实索引并带子卡列表', async () => {
+  const { store, home } = await createStore()
+  try {
+    const parent = await store.create({ title: '父', slots: { review: { sessionId: 'reviewer' } } })
+    const child = await store.create({ title: '子', parentId: parent.id, slots: { dev: { sessionId: 'worker' } } })
+
+    const parentFacts = store.cardIndex.get('reviewer')
+    assert.equal(parentFacts[0].children[0].cardId, child.id)
+    assert.deepEqual(parentFacts[0].parent, undefined)
+    assert.equal(store.cardIndex.get('worker')[0].parent.cardId, parent.id)
   } finally {
     await rm(home, { recursive: true, force: true })
   }

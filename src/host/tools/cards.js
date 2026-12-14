@@ -57,6 +57,27 @@ function optionalNumber(value, label) {
   return value
 }
 
+/**
+ * 解析父卡引用：`#126` / `126` 按项目内编号查 cardId，其余视为 cardId。
+ *
+ * 与 candyapp 的 `resolveParentIdInput` 同口径：编号归一化只在工具面做，存储层
+ * 只认 cardId。按项目过滤，跨项目编号按不存在处理。
+ *
+ * @param {string} value - 父卡引用
+ * @param {{ list: (filter?: object) => Promise<object[]> }} store - 卡片存储
+ * @param {string} projectId - 调用方项目 id；无归属时为空串
+ * @returns {Promise<string>} 解析后的 cardId
+ */
+async function resolveParentRef(value, store, projectId) {
+  const match = /^#?(\d+)$/.exec(value)
+  if (match === null) return value
+  const number = Number(match[1])
+  const cards = await store.list({ projectId })
+  const card = cards.find((item) => item.number === number)
+  if (card === undefined) throw new Error(`编号 #${number} 的卡片不存在`)
+  return card.id
+}
+
 /** 卡片分类标签的最大字符数。 */
 const KIND_MAX_CHARS = 24
 
@@ -497,7 +518,7 @@ export function createCreateCardTool({ store, resolveProject, canWrite, isWorker
         },
         parentId: {
           type: 'string',
-          description: '父卡 id（可选）：把这张卡建成子任务。父卡是聚合容器，不直接派工；全部直接子卡 done 后父卡才允许完成。只支持一层子任务：parentId 必须指向一张没有父卡、也没有执行者绑定的进行中卡片。',
+          description: '父卡引用（可选）：cardId 或编号（#126 / 126），仅限同项目。把这张卡建成子任务。父卡是聚合容器：全部直接子卡 done 后才允许完成，含子卡的父卡不直接派工。只支持一层子任务：parentId 必须指向一张没有父卡的卡。',
         },
         links: {
           type: 'array',
@@ -550,6 +571,9 @@ export function createCreateCardTool({ store, resolveProject, canWrite, isWorker
       // 卡片归属项目由宿主按调用方会话判定，模型不传项目参数：模型未必知道自己是
       // 在哪个项目的语境里调用工具，判据交给会话这一侧的事实更可靠。
       const project = await resolveProject?.(exec.agent?.id)
+      const resolvedParentId = parentId === undefined
+        ? undefined
+        : await resolveParentRef(parentId.trim(), store, project?.id ?? '')
       const card = await store.create({
         title: input.title.trim(),
         ...spec === undefined ? {} : { spec },
@@ -557,7 +581,7 @@ export function createCreateCardTool({ store, resolveProject, canWrite, isWorker
         ...kind === undefined || kind === '' ? {} : { kind },
         ...links === undefined ? {} : { links },
         ...slots === undefined ? {} : { slots },
-        ...parentId === undefined ? {} : { parentId: parentId.trim() },
+        ...resolvedParentId === undefined ? {} : { parentId: resolvedParentId },
         ...project === undefined ? {} : { projectId: project.id },
         ...exec.agent?.id === undefined ? {} : { createdBy: exec.agent.id },
       })
@@ -656,7 +680,7 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
   return {
     name: 'update_card',
     description:
-      '更新一张任务看板卡片。带 expectedRevision 时做乐观并发校验，版本不符即报错，需重新读卡再改。链接用 addLinks 增量追加（不会覆盖别人刚写的条目），整份替换才用 links。parentId 传父卡 id 可挂成子任务、传 null 解除、省略不动；只支持一层子任务。归档是终态，不能再改。卡片按项目归属，只能改本项目的卡；worker 只能改自己挂着的卡，且不能改状态、规格、标题、分类、排序、父子关系与槽位绑定。',
+      '更新一张任务看板卡片。带 expectedRevision 时做乐观并发校验，版本不符即报错，需重新读卡再改。链接用 addLinks 增量追加（不会覆盖别人刚写的条目），整份替换才用 links。parentId 传父卡引用（cardId 或编号 #126 / 126）可挂成子任务、传 null 解除、省略不动；只支持一层子任务。归档是终态，不能再改。卡片按项目归属，只能改本项目的卡；worker 只能改自己挂着的卡，且不能改状态、规格、标题、分类、排序、父子关系与槽位绑定。',
     parameters: {
       type: 'object',
       properties: {
@@ -692,7 +716,7 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
         },
         parentId: {
           type: ['string', 'null'],
-          description: '父子关系三态：传父卡 id 把本卡挂到该父卡下（只限同项目、该父卡没有父卡也没有执行者）、传 null 解除父子关系、省略不动。只支持一层子任务；含直接子卡的父卡不直接派工，全部直接子卡 done 后才允许把父卡置 done。',
+          description: '父子关系三态：传父卡引用（cardId 或编号 #126 / 126）把本卡挂到该父卡下（只限同项目、该父卡没有父卡）、传 null 解除父子关系、省略不动。只支持一层子任务；含直接子卡的父卡不直接派工，全部直接子卡 done 后才允许把父卡置 done。',
         },
         sortOrder: { type: 'number', description: '手动排序序号（小的在前）。' },
       },
@@ -788,6 +812,9 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
       )
       const previousSlots = existing?.slots
       const kind = normalizeKind(input.kind)
+      const resolvedParentId = parentId === undefined || parentId === null
+        ? parentId
+        : await resolveParentRef(parentId, store, project?.id ?? '')
       const card = await store.update({
         id: input.id.trim(),
         ...input.expectedRevision === undefined ? {} : { expectedRevision: input.expectedRevision },
@@ -798,7 +825,7 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
         ...links === undefined ? {} : { links },
         ...addLinks === undefined ? {} : { addLinks },
         ...slots === undefined ? {} : { slots },
-        ...parentId === undefined ? {} : { parentId },
+        ...resolvedParentId === undefined ? {} : { parentId: resolvedParentId },
         ...sortOrder === undefined ? {} : { sortOrder },
       })
       warnCommentAnchors(logger, card, 'links', links)

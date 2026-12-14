@@ -2079,3 +2079,27 @@ test('读卡关系摘要：悬空父卡与直接子卡都如实成行', async ()
   )
   assert.match(withChildren, /children: #2 子一\[active\]（cardId: c1）/)
 })
+
+test('父子卡：parentId 支持 #编号与裸编号，按同项目编号归一化成 cardId', async () => {
+  const { home, tools } = await createTools()
+  try {
+    const parent = await tools.create_card.execute({ title: '父' }, exec)
+    const childByHash = await tools.create_card.execute({ title: '子一', parentId: `#${parent.card.number}` }, exec)
+    assert.equal(childByHash.card.parentId, parent.card.id)
+
+    const second = await tools.create_card.execute({ title: '第二父' }, exec)
+    const childByNumber = await tools.create_card.execute({ title: '子二' }, exec)
+    const attached = await tools.update_card.execute(
+      { id: childByNumber.card.id, parentId: String(second.card.number) },
+      exec,
+    )
+    assert.equal(attached.card.parentId, second.card.id)
+
+    await assert.rejects(
+      () => tools.create_card.execute({ title: '子三', parentId: '#99' }, exec),
+      /编号 #99 的卡片不存在/,
+    )
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})

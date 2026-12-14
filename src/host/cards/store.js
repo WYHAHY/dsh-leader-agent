@@ -255,21 +255,8 @@ export function createCardStore({ home, io = defaultIo, clock = Date.now } = {})
         if (status === 'done' && card.status !== 'done') {
           assertChildrenDone(store.cards, card)
         }
-        // 反向也收口：父卡已关闭时子卡不能单独重开，否则「done 父卡 + active 子卡」
-        // 会把看板投影成孤儿子卡，父子关系名存实亡。同次解除父子关系时按新关系判。
-        const nextParentId = parentId === null
-          ? undefined
-          : typeof parentId === 'string' ? parentId.trim() : card.parentId
-        if (status === 'active' && card.status === 'done' && typeof nextParentId === 'string') {
-          const parent = store.cards.find((item) => item.id === nextParentId)
-          if (parent !== undefined && parent.status !== 'active') {
-            throw new Error(
-              `父卡 #${parent.number} 已${parent.status === 'done' ? '完成' : '归档'}，子卡不能单独重开；请先 update_card 把父卡改回 active`,
-            )
-          }
-        }
-        // 父卡是聚合容器，不直接派工：含子卡的卡不能再挂执行者。新建子卡时父卡
-        // 已绑执行者的写路径也在这里拦住（见 assertValidParent）。
+        // 父卡是聚合容器，不直接派工：含子卡的卡不能再挂执行者（与 candyapp 的
+        // assertCardAcceptsSlot 同口径）。先绑槽位后挂子卡的卡允许存在。
         if (slots !== undefined && Object.keys(slots).length > 0 && children.length > 0) {
           throw new Error(
             `卡片 #${card.number} 含 ${children.length} 张直接子卡，父卡是聚合容器、不直接派工；请把执行者绑到具体子卡`,
@@ -702,18 +689,6 @@ function assertValidParent(cards, card, parentId, projectId) {
       + '若确实要它成为子任务，请先把这些子卡的 parentId 改到目标父卡、或删除后再试',
     )
   }
-  if (parent.status !== 'active') {
-    throw new Error(
-      `父卡 #${parent.number} 已${parent.status === 'done' ? '完成' : '归档'}，不能再挂子任务；`
-      + '请先 update_card 把父卡改回 active，或改用另一张进行中的卡',
-    )
-  }
-  if (hasSlotBindings(parent)) {
-    throw new Error(
-      `卡片 #${parent.number} 已绑执行者，不能作为父卡：父卡是聚合容器、不直接派工。`
-      + '请先把执行者改派到子卡，或关闭卡片释放槽位',
-    )
-  }
 }
 
 /**
@@ -735,16 +710,6 @@ function assertChildrenDone(cards, card) {
   throw new Error(`还有 ${pending.length} 张直接子卡未完成：${labels}；全部直接子卡 done 后才能完成父卡`)
 }
 
-/**
- * 卡片是否有槽位绑定。
- *
- * @param {object} card - 卡片
- * @returns {boolean} 是否已绑执行者
- */
-function hasSlotBindings(card) {
-  const slots = card?.slots
-  return slots !== null && typeof slots === 'object' && !Array.isArray(slots) && Object.keys(slots).length > 0
-}
 
 
 /**

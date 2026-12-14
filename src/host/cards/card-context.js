@@ -51,9 +51,9 @@ export function renderCardContext({ sessionId, cardIndex }) {
     if (binding.status === 'archived') {
       lines.push('', '这张卡已归档，归档是终态：没有新活可接，也不要再改它。')
     }
-    // 父子关系只给一层：父卡摘要让子卡知道自己为谁服务；子卡列表只有存量
-    // 「父卡带槽位」的 legacy 坏状态能进入 cardIndex，正常父卡不能绑槽位。
-    // 更深的链不会出现在这里——存储层也拒绝写入。
+    // 父子关系只给一层：父卡摘要让子卡知道自己为谁服务；先绑槽位后挂子卡的
+    // 卡也会带着子卡列表进入 cardIndex，父卡分支因此可达。更深的链不会出现在
+    // 这里——存储层也拒绝写入。
     if (binding.parent !== null && typeof binding.parent === 'object') {
       const parent = binding.parent
       lines.push(

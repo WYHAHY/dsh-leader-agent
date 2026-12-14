@@ -465,8 +465,9 @@ function BoardCardView({
     else setActiveCollapsed((value) => !value)
   }
   const signal = cardSignal(card, states, childCards)
-  // 父卡自己不跑会话，停滞只对单卡有意义；有子卡时由子卡信号表达。
-  const stalled = !hasChildren && signal !== 'ready' && isCardStalled(card, states, now)
+  // 停滞只看卡片自己的槽位，与 `cardSignal` 一致：父卡若没有自己的槽位就是未派活，
+  // 不计停滞；先绑槽位后挂子卡的存量卡按自己的会话判。
+  const stalled = isCardStalled(card, states, now)
   const kind = cardKind(card)
   const slots = slotViewsForCard(card, states).filter((slot) => slot.sessionId !== '')
 
