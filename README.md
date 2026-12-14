@@ -106,6 +106,12 @@ Windows / Linux 换成安装目录里对应的 `runtime/cli/bin/dsh`；`DSH_HOME
 
 代价写在[已知限制](docs/limitations.md)：后台编排要长驻宿主（headless 收不到回报）；Leader 能纠偏、**不能中止** worker，真卡死只能人进它的会话；回报依赖轮次正常结束；客户端与宿主版本耦合。
 
+## 设计取舍
+
+- **routing 层用完整大模型**：掌握全局信息，能把多个 PR 串起来思考。
+- **Card 是任务描述**：可用于非编码场景，也能和各种 Skill 集成。
+- **Worker 之间绝不通信**：工具面无互通；当前 Agent 强指令遵循，Agent 间对话噪音会带偏整段。
+
 ## 常见问题
 
 <details>
@@ -118,7 +124,7 @@ Windows / Linux 换成安装目录里对应的 `runtime/cli/bin/dsh`；`DSH_HOME
 <details>
 <summary><b>和直接开一个会话慢慢聊比，多了什么？</b></summary>
 
-普通会话是「你问一句它答一句」。多出来的是编排：**卡**记任务事实与验收标准；**常驻 worker** 能同时跑、随时接管；**自动回报**在 turn 结束时把结果送回 Leader；**看板**给你项目级的全局视图。一次性的小问题直接开会话更省事。
+普通会话是完整的 dsh Agent 会话：能跑工具、改文件、做开发。它缺的是编排层：**卡**记任务事实与验收标准；**常驻 worker** 能同时跑并随时接管；**自动回报**在 turn 结束时把结果送回 Leader；**看板**给项目级全局视图。一次性的小问题直接开会话更省事。
 
 </details>
 
@@ -132,7 +138,7 @@ Windows / Linux 换成安装目录里对应的 `runtime/cli/bin/dsh`；`DSH_HOME
 <details>
 <summary><b>它会动我的仓库、会话或宿主吗？</b></summary>
 
-按约定在项目目录里建 worktree，不改宿主仓库、不 import 宿主内部包。卡片、项目与槽位落在 `~/.dsh/dsh-leader-agent/` 的独立存储域，不新增宿主的 session event 类型。客户端产物与宿主版本耦合，升级 dsh 时先看[已知限制](docs/limitations.md)。
+使用 worktree 时由执行者按项目约定在项目目录里建，bundle 本身不创建 worktree；不改宿主仓库、不 import 宿主内部包。卡片、项目与槽位落在 `~/.dsh/dsh-leader-agent/` 的独立存储域，不新增宿主的 session event 类型。客户端产物与宿主版本耦合，升级 dsh 时先看[已知限制](docs/limitations.md)。
 
 </details>
 

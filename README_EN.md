@@ -112,6 +112,12 @@ The costs are in [Known limitations](docs/limitations.md): background orchestrat
 - **From a PR**: develop in a normal session, open the PR, then hand it to the Leader for review and fix-ups.
 - **Ask for status**: "report the current state — which PRs can merge, what needs my decision." It answers from cards, deliverables and CI.
 
+## Design trade-offs
+
+- **Routing uses a full model**: global context connects multiple PRs.
+- **Cards describe tasks**: they fit non-coding work and Skills.
+- **Workers never talk**: no channel; strong instruction-following makes cross-agent chatter a derailment risk.
+
 ## FAQ
 
 <details>
@@ -124,7 +130,7 @@ No. [Super-agent](https://github.com/deepseek-ai/dsh-superagent-prototype) is a 
 <details>
 <summary><b>What does it add over just opening a session?</b></summary>
 
-A plain session answers one question at a time. This adds orchestration: **cards** record the task and its acceptance; **persistent workers** run concurrently and can be taken over; **automatic reports** bring results back to the Leader when a turn ends; the **board** gives you the project-level view. For a one-off question, a normal session is simpler.
+A plain session is a full dsh agent session: it can run tools, edit files and develop. What it lacks is the orchestration layer: **cards** record the task and its acceptance; **persistent workers** run concurrently and can be taken over; **automatic reports** bring results back to the Leader when a turn ends; the **board** gives you the project-level view. For a one-off question, a normal session is simpler.
 
 </details>
 
@@ -138,7 +144,7 @@ You can redirect it but **not stop it**: the host's subagent tools do not apply 
 <details>
 <summary><b>Does it touch my repository, sessions or host?</b></summary>
 
-It creates worktrees inside the project folder as the convention says, and it neither modifies the host repository nor imports host internals. Cards, projects and slots live in their own store under `~/.dsh/dsh-leader-agent/`; no new session event types are added. The client bundle is coupled to the host version — read [Known limitations](docs/limitations.md) before upgrading dsh.
+When worktrees are used, the executor creates them inside the project folder according to the project's convention; the bundle itself does not create worktrees. It neither modifies the host repository nor imports host internals. Cards, projects and slots live in their own store under `~/.dsh/dsh-leader-agent/`; no new session event types are added. The client bundle is coupled to the host version — read [Known limitations](docs/limitations.md) before upgrading dsh.
 
 </details>
 
