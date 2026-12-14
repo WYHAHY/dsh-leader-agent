@@ -66,7 +66,7 @@ dsh plugin --profile web add dsh-leader-agent
 dsh web
 ```
 
-The profile must be named `web`; custom names are absent from `PROFILE_TEMPLATES`, so the install lacks the web-app bundle and the client half never loads. Requires dsh `>=0.2.1-rc.2 <0.3.0 || >=0.3.0-rc.2 <0.4.0`.
+The profile must be named `web`; custom names are absent from `PROFILE_TEMPLATES`, so the install lacks the web-app bundle and the client half never loads. Requires dsh `>=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0`.
 
 For pinning a version, removing it, development installs, or trying it without a profile, see [Development](docs/development.md).
 
