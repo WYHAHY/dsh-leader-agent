@@ -50,6 +50,8 @@ The board has two views: the **work list** (above, default) is one card per task
 
 ## Install
 
+### Web
+
 For the web profile — the profile name must be `web`:
 
 ```sh
@@ -59,14 +61,15 @@ dsh web
 
 Requires dsh `>=0.2.1-rc.2 <0.3.0`. Pinning a version, uninstalling, development installs and running without a profile are covered in [Development](docs/development.md).
 
-<details>
-<summary><b>Desktop install (separate profile) and troubleshooting</b></summary>
+### Desktop install (separate profile)
 
 The desktop app uses `$DSH_HOME/profiles/desktop`, which is separate from `web`: install the plugin in each profile you use. Both then behave the same (board and project tree included) and share sessions, projects and cards.
 
-In the GUI: open **Plugins** in the left SidePanel → **Add plugin** → enter `dsh-leader-agent` → **Install**.
+**GUI install:** open **Plugins** in the left SidePanel → **Add plugin** → enter `dsh-leader-agent` → **Install**:
 
-On the command line, use the CLI bundled with the desktop app, and fully quit the app first (closing the window only hides it):
+<img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/desktop-add-plugin.png" alt="Add plugin wizard: enter dsh-leader-agent" width="880">
+
+**CLI install:** the system `dsh` refuses to manage the desktop profile; use the CLI bundled with the desktop app, and fully quit the app first (closing the window only hides it):
 
 ```sh
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \
@@ -74,8 +77,6 @@ On the command line, use the CLI bundled with the desktop app, and fully quit th
 ```
 
 On Windows / Linux use the matching `runtime/cli/bin/dsh` inside the install directory; `DSH_HOME` must be absolute or start with `~/`. The app reads the profile only at launch, so one version is attached at a time. `npm run desktop` uses an isolated dev root and `npm run desktop:prod` a shadow of your real data; neither touches the live profile.
-
-</details>
 
 ## Quick start
 

@@ -50,6 +50,8 @@ DeepSeek Harness（dsh）的 leader / 执行者编排插件：项目树 + 交付
 
 ## 安装
 
+### Web 版
+
 Web 版，profile 必须用 `web`：
 
 ```sh
@@ -59,14 +61,15 @@ dsh web
 
 需要 dsh `>=0.2.1-rc.2 <0.3.0`。指定版本、卸载、开发期安装与不装 profile 直接试跑见[开发](docs/development.md)。
 
-<details>
-<summary><b>桌面版安装（独立 profile）与常见问题</b></summary>
+### 桌面版安装（独立 profile）
 
 桌面版用 `$DSH_HOME/profiles/desktop`，与 `web` 互不相通：插件要在对应 profile 里分别安装，装好后两侧功能一致（含看板与项目树）；会话、项目与卡片数据共享。
 
-图形界面：左侧 SidePanel 打开「插件」→ 右上角「添加插件」→ 填 `dsh-leader-agent` → 安装。
+**图形界面安装**：左侧 SidePanel 打开「插件」，点右上角「添加插件」，在包名框填 `dsh-leader-agent` 后点「安装」：
 
-命令行要用桌面安装自带的 CLI，并先完全退出应用（关窗口只是隐藏）：
+<img src="https://raw.githubusercontent.com/fengshenx/dsh-leader-agent/main/docs/assets/readme/desktop-add-plugin.png" alt="Add plugin 向导：输入 dsh-leader-agent" width="880">
+
+**命令行安装**：系统 `dsh` 拒绝管理 desktop profile，要用桌面安装自带的 CLI，并先完全退出应用（关窗口只是隐藏）：
 
 ```sh
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \
@@ -74,8 +77,6 @@ dsh web
 ```
 
 Windows / Linux 换成安装目录里对应的 `runtime/cli/bin/dsh`；`DSH_HOME` 要用绝对路径或 `~/` 写法。应用只在启动时读 profile，同一时刻只能挂一个版本。`npm run desktop` 用隔离的 dev 根，`npm run desktop:prod` 用正式数据的影子根，都不动线上 profile。
-
-</details>
 
 ## 三分钟开始
 
