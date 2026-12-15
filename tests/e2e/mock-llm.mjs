@@ -42,11 +42,15 @@ async function readBody(request) {
  * @param {number} [options.stepDelayMs=0] - 每步 SSE 输出前的延迟。本地 mock 的
  *   一轮只有几毫秒，需要「执行中」窗口落在真实时间里的场景（如完成绿点要先等
  *   running 圈再切走）来不及插进动作，用它把一轮拉长
+ * @param {string} [options.fallbackScript] - 请求里没有 MOCK- 标记时用的脚本名。
+ *   只给演示采集用：截图上不能出现标记，而 mock 仍要按脚本回答
+ * @param {(body: unknown) => string} [options.titleReply] - 标题生成请求的回执。
+ *   默认固定文案；演示采集要让十条会话各自有名字时，按请求体里的用户输入取
  * @returns {Promise<{ url: string, port: number, requests: object[], remaining: () => Record<string, number>, stop: () => Promise<void> }>}
  *   base URL、端口、已收到的请求、脚本剩余步数与幂等停止函数
  */
-export async function startMockProvider({ scripts, stepDelayMs = 0 }) {
-  const cursor = createScriptCursor(scripts)
+export async function startMockProvider({ scripts, stepDelayMs = 0, titleReply = () => TITLE_REPLY, fallbackScript = null }) {
+  const cursor = createScriptCursor(scripts, { fallback: fallbackScript })
   const requests = []
 
   const server = createServer(async (request, response) => {
@@ -78,11 +82,12 @@ export async function startMockProvider({ scripts, stepDelayMs = 0 }) {
 
     let parsed
     let step
+    let kind
     try {
       parsed = JSON.parse(body)
-      const kind = classifyRequest(parsed)
+      kind = classifyRequest(parsed)
       record.kind = kind
-      step = kind === 'title' ? { text: TITLE_REPLY } : cursor.take(resolveMarker(parsed))
+      step = kind === 'title' ? { text: titleReply(parsed) } : cursor.take(resolveMarker(parsed))
     } catch (error) {
       fail(400, error.message)
       return
@@ -94,7 +99,15 @@ export async function startMockProvider({ scripts, stepDelayMs = 0 }) {
       connection: 'keep-alive',
     })
     response.flushHeaders()
-    if (stepDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, stepDelayMs))
+    // 标题生成是发后不管的附带请求：拖住它只会让会话标题栏一直转圈，不该陪场景一起慢。
+    // 单步 `delayMs` 覆盖全局值：同一个会话要先跑完一轮拿到标题，再让下一轮停住。
+    const delayMs = Number.isFinite(step?.delayMs) ? step.delayMs : stepDelayMs
+    if (delayMs > 0 && kind !== 'title') {
+      await new Promise((resolve) => {
+        // 计时器不能把进程挂住：清理后还等 10 分钟的演示窗口会让采集脚本永远不退出。
+        setTimeout(resolve, delayMs).unref()
+      })
+    }
     for (const event of sseEvents(step, { model: parsed?.model })) {
       response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
     }

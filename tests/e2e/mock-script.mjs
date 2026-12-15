@@ -66,16 +66,18 @@ export function resolveMarker(body) {
  * 脚本多跑一轮而不是会话串了。做派工场景前先按 session id 分游标。
  *
  * @param {Record<string, object[]>} scripts - 标记到步骤列表的映射
+ * @param {{ fallback?: string }} [options] - `fallback` 是请求里没有标记时的脚本名。
+ *   给「用户可见文本不能带 MOCK- 标记」的演示采集用；日常场景仍应显式带标记
  * @returns {{ take: (marker: string | null) => object, remaining: () => Record<string, number> }}
  *   取下一步与查询各脚本剩余步数
  */
-export function createScriptCursor(scripts) {
+export function createScriptCursor(scripts, { fallback = null } = {}) {
   const positions = new Map()
   let active = null
 
   return {
     take(marker) {
-      const name = marker ?? active
+      const name = marker ?? active ?? fallback
       if (name === null) {
         throw new Error('请求里没有 MOCK- 场景标记：mock 不知道这个请求该走哪份脚本（也不允许猜）')
       }
