@@ -559,7 +559,8 @@ function BoardCardView({
       variant === 'child' ? childBadge(t) : null,
       createElement('span', { className: 'dsh-leader-agent-board-card-number' }, `#${card.number ?? '?'}`),
       createElement('span', { className: 'dsh-leader-agent-board-done-title', title: card.title }, card.title ?? ''),
-      typeof card.doneAt === 'number'
+      // 子卡完成行不展示耗时：父卡里的子卡密度已经很高，doneAt 不是验收依据
+      variant !== 'child' && typeof card.doneAt === 'number'
         ? createElement('span', { className: 'dsh-leader-agent-board-done-time' }, formatDuration(card.doneAt, now))
         : null,
     )

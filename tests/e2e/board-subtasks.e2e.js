@@ -173,6 +173,8 @@ test('看板父子卡：子卡嵌在父卡内、可收起展开、点子卡开�
   assert.equal((await activeParent.locator('[data-board-children-toggle]').getAttribute('aria-expanded')), 'true')
   // active 父卡里的 done 子卡只在这里出现一次，不能同时提升到 done 区
   assert.equal(await page.locator('[data-board-child="e2e-child-done"]').count(), 1)
+  // 子卡完成行不显示耗时；父卡自己的完成行仍保留
+  assert.equal(await page.locator('[data-board-child="e2e-child-done"] .dsh-leader-agent-board-done-time').count(), 0)
 
   // 收起：子卡区消失，aria-expanded 变 false；再展开回来
   await activeParent.locator('[data-board-children-toggle]').click()
@@ -214,6 +216,8 @@ test('看板父子卡：子卡嵌在父卡内、可收起展开、点子卡开�
     check: async () => (await doneParent.locator('[data-board-child]').count()) === 1,
     timeoutMs: 5_000,
   })
+  assert.equal(await doneParent.locator('[data-board-child] .dsh-leader-agent-board-done-time').count(), 0)
+  assert.equal(await doneParent.locator('.dsh-leader-agent-board-card-done-parent-row .dsh-leader-agent-board-done-time').count(), 1)
 
   const artifacts = join(WORKTREE, '.dev', 'e2e-artifacts', `board-subtasks-${process.pid}`)
   mkdirSync(artifacts, { recursive: true })
