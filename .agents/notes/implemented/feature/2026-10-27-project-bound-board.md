@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> **worker 归属判据已被 [worker 归属跟派它的 leader](../bug-fix/2026-12-13-worker-attribution-follows-parent-session.md) 取代**：worker 按登记表的父会话指针归组，cwd 只作兜底；leader 与普通会话的归属判据仍按本文，项目树与看板的其余决策不变。
+
 ## Problem
 
 需求是「一个项目一个看板，不是全局的」与「建卡后直接让右 sidebar 打开看板」。原看板是会话维度的：从当前会话的事件窗口重放 `tool/result` 还原卡片投影，别的会话建的卡看不见，用户还要自己点开右栏 tab。

@@ -206,6 +206,11 @@ export function apply(ctx) {
     workerLastUsedAt: async () => new Map(
       (await workers.list()).map((record) => [record.childId, record.lastUsedAt]),
     ),
+    // worker 的 cwd 跟着 leader 走，一个目录挂多个项目时目录判不出归属：
+    // 派它的父会话才是真凭据。
+    workerParents: async () => new Map(
+      (await workers.list()).map((record) => [record.childId, record.parentSessionId]),
+    ),
     onLeaderReplaced: (change) => handover(change),
     logger,
   })

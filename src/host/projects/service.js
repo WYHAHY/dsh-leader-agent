@@ -122,7 +122,10 @@ export function assertUsableName(name) {
  *   会话头看不出身份（worker 是普通根会话），列项目的会话树只能按登记表判。
  * @param {() => Promise<Map<string, number>>} [options.workerLastUsedAt] - worker 的
  *   最后使用时刻（登记表的 `lastUsedAt`）。给了就按它倒序列出项目下的 worker；
- *   没给时保持会话库顺序。
+ *   没给或读取失败时保持会话库顺序。
+ * @param {() => Promise<Map<string, string>>} [options.workerParents] - worker 会话
+ *   id 到派它的父会话 id（登记表的 `parentSessionId`）。给了就按父会话归组：一个
+ *   目录挂多个项目时只有它能分清 worker 是谁派的；没给或读取失败时退回按目录归组。
  * @param {(change: { projectId: string }) => Promise<void>} [options.onLeaderReplaced] -
  *   换 leader 成功后的接管动作（派工归属与未投递通知改投新会话）。参数只给项目 id：
  *   接管要按**当前落盘记录**算退役集与接手方，两次并发换人不至于各按自己那次写。
@@ -136,6 +139,7 @@ export function createProjectService({
   sessionExists,
   isWorkerSession,
   workerLastUsedAt,
+  workerParents,
   onLeaderReplaced,
   logger = () => {},
 }) {
@@ -158,6 +162,16 @@ export function createProjectService({
    * `openRegisteredLeaderSession`），读 `projectId` 的地方必须容忍它缺席。
    */
   const leaderIndex = new Map()
+
+  /**
+   * 当前 leader + 退役 leader 的会话 id → 项目归属。只给 worker 的父会话归属用。
+   *
+   * `leaderIndex` 只认当前 leader：`isLeaderSession()` 用它裁工具面，退役会话必须
+   * 被判成普通会话。但 worker 的父会话可能是退役 leader，拿 `leaderIndex` 查不到
+   * 就会掉回 cwd，在同一目录有多个项目时又错到先注册的项目。这里保留退役者，
+   * 但不拿它回答「谁是 leader」。
+   */
+  const workerAttributionIndex = new Map()
 
   /**
    * 项目目录 canonical 路径 → 项目 id 的内存镜像。
@@ -291,6 +305,77 @@ export function createProjectService({
     return !isArchived(sessionId)
   }
 
+  let warnedWorkerRegistryRead = false
+
+  /**
+   * 登记表是归属的增强判据，不是读路径的硬依赖：损坏时回落到 cwd，不让项目树与
+   * 建卡整块失败。同一次进程只告警一条，避免每次刷新都刷屏。
+   *
+   * @param {unknown} error - 读取失败的原因
+   */
+  function reportWorkerRegistryReadFailure(error) {
+    if (warnedWorkerRegistryRead) return
+    warnedWorkerRegistryRead = true
+    logger(`dsh-leader-agent: worker 登记表读取失败，会话归属与排序回落目录/会话库顺序：${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  /**
+   * 读取 worker 的父会话；失败时返回 undefined，调用方按 cwd 兜底。
+   * @returns {Promise<Map<string, string> | undefined>} worker id → 父会话 id
+   */
+  async function readWorkerParents() {
+    if (typeof workerParents !== 'function') return undefined
+    try {
+      return await workerParents()
+    } catch (error) {
+      reportWorkerRegistryReadFailure(error)
+      return undefined
+    }
+  }
+
+  /**
+   * 读取 worker 的最后使用时刻；失败时返回 undefined，保留会话库顺序。
+   * @returns {Promise<Map<string, number> | undefined>} worker id → 最后使用时刻
+   */
+  async function readWorkerLastUsedAt() {
+    if (typeof workerLastUsedAt !== 'function') return undefined
+    try {
+      return await workerLastUsedAt()
+    } catch (error) {
+      reportWorkerRegistryReadFailure(error)
+      return undefined
+    }
+  }
+
+  /**
+   * 把当前与退役 leader 记进 worker 归属索引。
+   *
+   * 同一个会话只保留先登记的项目：项目列表里同目录先注册者赢，重复 leader id 也
+   * 不在两个项目间来回改口。项目删除或索引重建时由调用方清理。
+   *
+   * @param {object} project - 项目记录
+   */
+  function rememberWorkerAttribution(project) {
+    const leaderIds = [
+      project.leaderSessionId,
+      ...(Array.isArray(project.retiredLeaderSessionIds) ? project.retiredLeaderSessionIds : []),
+    ].filter((sessionId) => typeof sessionId === 'string' && sessionId !== '')
+    const own = new Set(leaderIds)
+    for (const [sessionId, owner] of workerAttributionIndex) {
+      if (owner.projectId === project.id && !own.has(sessionId)) {
+        workerAttributionIndex.delete(sessionId)
+      }
+    }
+    for (const sessionId of own) {
+      if (!workerAttributionIndex.has(sessionId)) {
+        workerAttributionIndex.set(sessionId, {
+          projectId: project.id,
+          directory: project.directory,
+        })
+      }
+    }
+  }
+
   /**
    * 项目摘要：客户端拿它判定看板可见性，以及 leader 会话是否还在。
    *
@@ -343,6 +428,9 @@ export function createProjectService({
         directory: project.directory,
       })
     }
+    // 退役 leader 不再进 leaderIndex，但 worker 仍可能以它为父会话：单独维护一份
+    // 当前 + 退役的归属表，不能把退役者塞回 isLeaderSession 用的索引。
+    rememberWorkerAttribution(project)
   }
 
   return {
@@ -354,6 +442,7 @@ export function createProjectService({
       const rebuilding = (async () => {
         const projects = await store.list()
         leaderIndex.clear()
+        workerAttributionIndex.clear()
         canonicalDirectoryIndex.clear()
         for (const project of projects) {
           if (typeof project.leaderSessionId === 'string' && project.leaderSessionId !== '') {
@@ -362,6 +451,7 @@ export function createProjectService({
               directory: project.directory,
             })
           }
+          rememberWorkerAttribution(project)
           const canonical = await canonicalize(project.directory)
           // 两个项目指向同一目录时先注册的那个保留归属，与项目会话归组同一口径：
           // 重叠是用户的误操作，不该让后注册的项目悄悄接管前者的卡片。
@@ -428,12 +518,14 @@ export function createProjectService({
     /**
      * 解析某个会话所属的项目。
      *
-     * 判据两条，先命中先用：
+     * 判据三条，先命中先用：
      *
      * - **leader 会话** → 项目注册表里的那条指针（`leaderSessionId`）；
+     * - **worker 会话** → 登记表里派它的父会话，再按当前 / 退役 leader 的归属表
+     *   落到项目。worker 的 cwd 就是项目目录，但一个目录可以挂多个项目，目录分不出
+     *   是谁派的；登记表读不到时落回 cwd；
      * - **其它会话** → 会话 cwd 的 canonical 路径与项目目录的 canonical 路径相等。
-     *   worker 会话的 cwd 就是项目目录，用户在项目目录里手动开的会话也是——它们
-     *   做的都是这个项目的事。
+     *   用户在项目目录里手动开的会话也是——它们做的都是这个项目的事。
      *
      * 会话 cwd 从宿主的会话注册表读（`sessions.get(id).header.cwd`）。读不到就
      * 明确说「不归属任何项目」，不猜：把卡挂到猜出来的项目上，比不挂更难查。
@@ -454,6 +546,16 @@ export function createProjectService({
       if (leader?.projectId !== undefined) {
         const project = await store.get(leader.projectId)
         if (project !== undefined) return summarizeProject(project)
+      }
+      // 不是 worker 时不读登记表：那是每次建卡都要付的一次读盘，而普通会话多数。
+      if (isWorkerSession(sessionId)) {
+        const parents = await readWorkerParents()
+        const parentId = parents?.get(sessionId)
+        const owner = typeof parentId === 'string' ? workerAttributionIndex.get(parentId) : undefined
+        if (owner?.projectId !== undefined) {
+          const project = await store.get(owner.projectId)
+          if (project !== undefined) return summarizeProject(project)
+        }
       }
       const cwd = ctx.get('sessions')?.get?.(sessionId)?.header?.cwd
       if (typeof cwd !== 'string' || cwd === '') return undefined
@@ -500,6 +602,7 @@ export function createProjectService({
         projectId: inserted.id,
         directory: normalizedDirectory,
       })
+      rememberWorkerAttribution(inserted)
       const canonical = await canonicalize(normalizedDirectory)
       if (!canonicalDirectoryIndex.has(canonical)) {
         canonicalDirectoryIndex.set(canonical, inserted.id)
@@ -638,12 +741,12 @@ export function createProjectService({
         sessions,
         canonicalize,
         isWorkerSession,
+        // 父会话指针是 worker 归属的首选判据；登记表读不到时按目录兜底。
+        workerParents: await readWorkerParents(),
       })
       // 项目树按「最近被使用」排 worker：登记表是这份时间的真源，会话库只给创建
       // 顺序。排序只动 worker，退役 leader 随后按原顺序接在它们后面。
-      const lastUsedAt = typeof workerLastUsedAt === 'function'
-        ? await workerLastUsedAt()
-        : undefined
+      const lastUsedAt = await readWorkerLastUsedAt()
       if (lastUsedAt !== undefined) {
         for (const [projectId, bucket] of grouped) {
           grouped.set(projectId, orderSessionsByLastUsed(bucket, lastUsedAt))
@@ -810,6 +913,9 @@ export function createProjectService({
       if (removed === undefined) return undefined
       if (typeof removed.leaderSessionId === 'string') {
         leaderIndex.delete(removed.leaderSessionId)
+      }
+      for (const [sessionId, owner] of workerAttributionIndex) {
+        if (owner.projectId === removed.id) workerAttributionIndex.delete(sessionId)
       }
       // 目录索引要重建而不是直接删：两个项目可能指向同一目录，删掉其中一个时
       // 另一个仍占着这个目录，它的卡片还得能归到它名下。

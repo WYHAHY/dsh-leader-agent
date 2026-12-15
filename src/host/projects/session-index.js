@@ -1,8 +1,10 @@
 /**
- * 项目下的会话索引：把会话按项目目录归组。
+ * 项目下的会话索引：把 worker 会话归到派出它的项目。
  *
- * 归组的判据是**目录 + worker 身份**，不是会话与项目的显式指针——worker 会话没有
- * 任何项目字段，只有 `SessionHeader.cwd` 能说明它跑在哪。
+ * 归组的首选判据是**派它的 leader 会话**（worker 登记表里的 `parentSessionId`），
+ * 目录只作兜底。会话头没有项目字段，而 worker 的目录跟着 leader 走：一个目录挂
+ * 多个项目时，目录判据会把所有项目的 worker 都判给先注册的那个，登记表里的
+ * 父会话指针才分得清谁派了谁。
  *
  * **项目下只列 worker 会话**。worker 是普通根会话，会话头里没有身份标记，谁是
  * worker 只能由调用方传入的登记判定（`isWorkerSession`）说了算。同一目录里还可能
@@ -47,27 +49,48 @@ export function createCanonicalizer(realpath) {
 }
 
 /**
- * 按项目目录给会话归组。
+ * 按项目给 worker 会话归组。
  *
  * 纯函数：路径归一由调用方注入，便于测试。
  *
  * @param {object} options - 选项
- * @param {object[]} options.projects - 项目记录，每条至少有 `id` 与 `directory`
+ * @param {object[]} options.projects - 项目记录，每条至少有 `id` 与 `directory`；
+ *   有 `leaderSessionId` / `retiredLeaderSessionIds` 时按父会话指针归组
  * @param {object[]} options.sessions - 会话摘要，每条至少有 `id` 与 `cwd`
  * @param {(path: string) => Promise<string>} options.canonicalize - 路径归一器
  * @param {(sessionId: string) => boolean} options.isWorkerSession - worker 会话判定。
  *   会话头看不出身份（根会话没有 `origin` 标记），只能按登记表判，所以这里是必需的。
+ * @param {Map<string, string>} [options.workerParents] - worker 会话 id 到派它的父会话
+ *   id（登记表的 `parentSessionId`）。给了就优先按父会话归组
  * @returns {Promise<Map<string, string[]>>} 项目 id 到 worker 会话 id 列表；没有 worker 的项目不在映射里
  */
-export async function groupSessionsByProject({ projects, sessions, canonicalize, isWorkerSession }) {
+export async function groupSessionsByProject({
+  projects,
+  sessions,
+  canonicalize,
+  isWorkerSession,
+  workerParents,
+}) {
   /** @type {Map<string, string>} 归一后的项目目录到项目 id */
   const projectIdByDirectory = new Map()
+  /** @type {Map<string, string>} leader 会话 id（含退役）到项目 id */
+  const projectIdByLeader = new Map()
   for (const project of projects) {
     const canonical = await canonicalize(project.directory)
     // 两个项目指向同一目录时，先注册的那个保留归属——项目是显式注册实体，重叠是
     // 用户的误操作，不该让后注册的项目悄悄接管前者的会话。
     if (!projectIdByDirectory.has(canonical)) {
       projectIdByDirectory.set(canonical, project.id)
+    }
+    // 父会话指针是 worker 归属的首选判据：同一目录下多个项目的 worker 只靠目录分不开。
+    // 退役 leader 也认——换人之前派出去的工仍属这个项目。
+    const leaderIds = [
+      project.leaderSessionId,
+      ...(Array.isArray(project.retiredLeaderSessionIds) ? project.retiredLeaderSessionIds : []),
+    ]
+    for (const leaderId of leaderIds) {
+      if (typeof leaderId !== 'string' || leaderId === '') continue
+      if (!projectIdByLeader.has(leaderId)) projectIdByLeader.set(leaderId, project.id)
     }
   }
 
@@ -78,9 +101,15 @@ export async function groupSessionsByProject({ projects, sessions, canonicalize,
     // 目录里手动开的会话也不该混进项目的编排视图。身份只能按登记表判——worker 是
     // 普通根会话（由 `agents.create` 建），会话头没有 `origin` 标记。
     if (!isWorkerSession(session.id)) continue
-    if (typeof session.cwd !== 'string' || session.cwd === '') continue
-    const canonical = await canonicalize(session.cwd)
-    const projectId = projectIdByDirectory.get(canonical)
+    const parentId = workerParents?.get(session.id)
+    let projectId = typeof parentId === 'string' ? projectIdByLeader.get(parentId) : undefined
+    // 兜底走目录：登记表里查不到父会话（旧记录、换 leader 前的落盘、或登记表读不到）
+    // 时仍按 cwd 归属，比直接判成孤儿少丢会话。
+    if (projectId === undefined) {
+      if (typeof session.cwd !== 'string' || session.cwd === '') continue
+      const canonical = await canonicalize(session.cwd)
+      projectId = projectIdByDirectory.get(canonical)
+    }
     if (projectId === undefined) continue
     const bucket = grouped.get(projectId)
     if (bucket === undefined) {

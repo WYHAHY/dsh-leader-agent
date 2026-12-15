@@ -4,6 +4,8 @@ Status: implemented
 
 > **部分已被 [项目与 dsh 工作区解耦](2026-11-03-project-workspace-decoupled.md) 取代**：项目不再注册工作区、不把 leader / worker 挂进去，本文原「协调者会话必须归属工作区」「插件工作区的归属记进项目记录」两节已删；项目作用域、角色槽位与左栏项目区块仍然有效。
 
+> **「同一目录先注册者拿归属」已被 [worker 归属跟派它的 leader](../bug-fix/2026-12-13-worker-attribution-follows-parent-session.md) 取代**：worker 按登记表的父会话归组，cwd 只作兜底；leader 与用户在项目目录里手开的会话仍按 cwd 判定。
+
 ## Problem
 
 协议层、派工唤醒、卡片与右栏看板已交付，dsh 还缺**项目作用域**与**角色槽位**。dsh 的 `workspace` 家族是工作区语义（目录 + 会话归组），不是项目语义（编排语境），二者不合并；它又只在 web-app bundle 挂载，第三方不能写进 `inject`。项目是显式注册、有名字、可注销、与协调者会话硬绑定的实体，目录只是它的一个属性——首版「项目 = 有会话的目录集合」的实现已整体废弃。
