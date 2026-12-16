@@ -4,6 +4,8 @@
     "description": "你只负责决定，Leader 负责推进：拆解任务、派工、盯完成、组织 Review，任务落进项目看板。"
   },
   "ui": {
+    "board.child.badge": "子任务",
+    "board.children.toggle": "展开或收起子任务",
     "board.delete.title": "删除卡片",
     "board.done": "已完成",
     "board.empty.doneHintNamed": "「{project}」的卡片都已完成",
@@ -40,6 +42,7 @@
     "board.state.empty": "未派工",
     "board.state.idle": "空闲",
     "board.state.none": "无信号",
+    "board.state.ready": "待验收",
     "board.state.running": "执行中",
     "board.state.unknown": "状态未知",
     "board.state.unread": "未读",
@@ -236,8 +239,8 @@
     "settings.autoResume.invalid": "请输入 {min}–{max} 之间的整数。",
     "settings.autoResume.loadFailed": "读取设置失败：{message}",
     "settings.autoResume.retry": "重试",
-    "settings.autoResume.saved": "保存成功",
     "settings.autoResume.saveFailed": "保存失败：{message}",
+    "settings.autoResume.saved": "保存成功",
     "settings.autoResume.title": "自动续行",
     "settings.autoResume.unit": "次",
     "slot.dev": "开发",

@@ -135,3 +135,43 @@ test('渲染异常时记日志并返回空串，不打断 turn', () => {
   assert.equal(lines.length, 1)
   assert.match(lines[0], /索引坏了/)
 })
+
+test('父子关系：子卡附父卡摘要，绑了执行者的父卡附子卡列表', () => {
+  const childText = renderCardContext({
+    sessionId: 'session-a',
+    cardIndex: new Map([['session-a', [binding({
+      parent: { cardId: 'parent-1', number: 5, title: '大任务', status: 'active' },
+      children: [],
+    })]]]),
+  })
+  assert.match(childText, /父卡：#5 大任务（状态 active，cardId: parent-1）/)
+  assert.match(childText, /父卡同样可能有自己的执行者/)
+
+  // 父卡也可以绑槽位，因此父卡带子卡列表进入 cardIndex 是正常路径。
+  const parentText = renderCardContext({
+    sessionId: 'session-b',
+    cardIndex: new Map([['session-b', [binding({
+      cardId: 'parent-1',
+      number: 5,
+      title: '大任务',
+      slot: 'review',
+      children: [
+        { cardId: 'child-1', number: 6, title: '子任务一', status: 'done' },
+        { cardId: 'child-2', number: 7, title: '子任务二', status: 'active' },
+      ],
+    })]]]),
+  })
+  assert.match(parentText, /### 直接子卡/)
+  assert.match(parentText, /#6 子任务一（状态 done，cardId: child-1）/)
+  assert.match(parentText, /#7 子任务二（状态 active，cardId: child-2）/)
+  assert.match(parentText, /全部直接子卡 done 后本卡才允许完成/)
+})
+
+test('父子关系：没有关系时不出现父子段落', () => {
+  const text = renderCardContext({
+    sessionId: 'session-a',
+    cardIndex: new Map([['session-a', [binding()]]]),
+  })
+  assert.doesNotMatch(text, /父卡：/)
+  assert.doesNotMatch(text, /### 直接子卡/)
+})

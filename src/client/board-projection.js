@@ -41,10 +41,13 @@ export const SLOT_STATES = Object.freeze([
 ])
 
 /**
- * 卡片级信号灯档位。聚合规则见 {@link cardSignal}.
+ * 卡片级信号灯档位。聚合规则见 {@link cardSignal}。
+ *
+ * `ready` 是父卡专属档：全部直接子卡 done、父卡本身还没验收。它不是 done——
+ * 完成父卡仍要 leader 显式动作。
  */
 export const CARD_SIGNALS = Object.freeze([
-  'waiting', 'attention', 'running', 'unread', 'idle', 'unknown', 'none',
+  'waiting', 'attention', 'running', 'unread', 'idle', 'ready', 'unknown', 'none',
 ])
 
 /**
@@ -171,6 +174,56 @@ function slotStateOf(sessionId, states) {
 }
 
 /**
+ * 反向派生直接子卡表：父卡不落 `children` 字段，投影每次从 `parentId` 算。
+ *
+ * 子卡按编号升序——看板上父卡内的顺序只随建卡变化，不随会话活动跳动。没有
+ * `parentId` 的卡不进表；悬空 `parentId`（父卡已删）也不报错，那个子卡会按
+ * 「父卡不在列表里」提升为根卡。
+ *
+ * @param {readonly object[]} cards - 卡片列表
+ * @returns {Map<string, object[]>} 父卡 id 到直接子卡
+ */
+export function childrenByParent(cards) {
+  /** @type {Map<string, object[]>} */
+  const map = new Map()
+  for (const card of cards) {
+    if (typeof card?.parentId !== 'string' || card.parentId === '') continue
+    const list = map.get(card.parentId) ?? []
+    list.push(card)
+    map.set(card.parentId, list)
+  }
+  for (const list of map.values()) {
+    list.sort((left, right) => (left.number ?? 0) - (right.number ?? 0))
+  }
+  return map
+}
+
+/**
+ * 这张卡是不是当前列表里的根卡。
+ *
+ * 子卡只在「渲染它的父卡也在当前列表里」时被吸收：
+ * - active 父卡渲染全部非归档子卡（含已 done 的子卡，用于进度与验收），所以
+ *   active 与 done 子卡都被吸收；
+ * - done 父卡只渲染 done 子卡，active 子卡（异常状态）提升为根卡；
+ * - 父卡被归档或已删时子卡提升为根卡。
+ *
+ * 不能只比父卡与子卡状态：active 父卡里的 done 子卡会因此同时出现在父卡容器与
+ * done 区，同一张卡渲染两遍。
+ *
+ * @param {object} card - 卡片
+ * @param {ReadonlyMap<string, object>} byId - 卡片 id 到卡片
+ * @returns {boolean} 是否作为根卡渲染
+ */
+export function isRootCard(card, byId) {
+  if (typeof card?.parentId !== 'string' || card.parentId === '') return true
+  const parent = byId.get(card.parentId)
+  if (parent === undefined) return true
+  if (card.status === 'active') return parent.status !== 'active'
+  if (card.status === 'done') return parent.status !== 'active' && parent.status !== 'done'
+  return true
+}
+
+/**
  * 卡片的分类标签。
  *
  * `cards.json` 是人可编辑的真源，手改成 null / 数字 / 纯空白都算脏数据：只要不是
@@ -189,24 +242,50 @@ export function cardKind(card) {
  * 卡片信号灯：由名下槽位会话聚合。
  *
  * 取名下槽位里档位最高的一档。优先级：等你输入 > 需注意 > 执行中 > 未读 >
- * 空闲 > 未派工 > 状态未知。等你输入压过需注意——有人在等你，别的都不急；
+ * 空闲 > 待验收 > 状态未知。等你输入压过需注意——有人在等你，别的都不急；
  * 需注意压过执行中：失败是更该先看的事实，worker 可能还在跑但已经错了。
  * 卡片本体不存信号——信号由会话状态实时推导。
  *
+ * 父卡有子卡时，自己的槽位与直接子卡一起参与聚合：取两边最差的一档。全部
+ * 直接子卡 done 时，父卡自己的 waiting / attention / running / unread 仍优先
+ * 显示；若父卡槽位为空闲、未派工或读不到状态，则显示 `ready`（待验收，不是
+ * done）。这样父卡绑 worker 与不绑 worker 都有明确口径。没有子卡时行为与单卡
+ * 完全一致。
+ *
  * @param {object} card - 卡片
  * @param {ReadonlyMap<string, BoardSessionState>} states - 会话 id 到状态
- * @returns {'waiting'|'attention'|'running'|'unread'|'idle'|'unknown'|'none'} 信号档位
+ * @param {readonly object[]} [childCards] - 直接子卡
+ * @returns {'waiting'|'attention'|'running'|'unread'|'idle'|'ready'|'unknown'|'none'} 信号档位
  */
-export function cardSignal(card, states) {
+export function cardSignal(card, states, childCards = []) {
   if (card?.status === 'done') return 'none'
-  const slots = slotViewsForCard(card, states)
-  if (slots.length === 0) return 'none'
-  let best = 'none'
-  let bestRank = signalRank('none')
-  for (const slot of slots) {
+  const own = slotViewsForCard(card, states)
+  let ownSignal = 'none'
+  let ownRank = signalRank('none')
+  for (const slot of own) {
     const rank = signalRank(slot.state)
+    if (rank < ownRank) {
+      ownSignal = slot.state
+      ownRank = rank
+    }
+  }
+  if (childCards.length === 0) return ownSignal
+
+  const active = childCards.filter((child) => child?.status === 'active')
+  if (childCards.every((child) => child?.status === 'done')) {
+    return ownSignal === 'waiting' || ownSignal === 'attention'
+      || ownSignal === 'running' || ownSignal === 'unread'
+      ? ownSignal
+      : 'ready'
+  }
+
+  let best = ownSignal
+  let bestRank = ownRank
+  for (const child of active) {
+    const signal = cardSignal(child, states)
+    const rank = signalRank(signal)
     if (rank < bestRank) {
-      best = slot.state
+      best = signal
       bestRank = rank
     }
   }
@@ -229,6 +308,7 @@ function signalRank(signal) {
     case 'running': return 2
     case 'unread': return 3
     case 'idle': return 4
+    case 'ready': return 5
     case 'unknown': return 6
     default: return 7
   }
@@ -240,11 +320,14 @@ function signalRank(signal) {
  *
  * @param {readonly object[]} cards - 卡片列表
  * @param {ReadonlyMap<string, BoardSessionState>} states - 会话 id 到状态
+ * @param {ReadonlyMap<string, object[]>} [childCardsByParent] - 父卡 id 到直接子卡；父卡按子卡聚合信号排序
  * @returns {object[]} 排好序的卡片
  */
-export function sortActiveCards(cards, states) {
+export function sortActiveCards(cards, states, childCardsByParent = new Map()) {
   return [...cards].sort((left, right) => {
-    const rank = signalRank(cardSignal(left, states)) - signalRank(cardSignal(right, states))
+    const leftRank = signalRank(cardSignal(left, states, childCardsByParent.get(left.id) ?? []))
+    const rightRank = signalRank(cardSignal(right, states, childCardsByParent.get(right.id) ?? []))
+    const rank = leftRank - rightRank
     if (rank !== 0) return rank
     if (left.sortOrder !== right.sortOrder) {
       if (left.sortOrder === undefined) return 1

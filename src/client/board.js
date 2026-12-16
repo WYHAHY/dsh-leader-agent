@@ -22,7 +22,9 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   cardSignal,
+  childrenByParent,
   foldDoneCards,
+  isRootCard,
   mergeCardSnapshot,
   mergeCardUpdate,
   mergeDetailCard,
@@ -737,13 +739,18 @@ function BoardPanel({
     clearRetainError,
   )
 
+  // 父子关系投影：子卡嵌在父卡容器里，不单独占列表行；父卡不在可见列表时
+  // 子卡提升为根卡。只展开一层——存储层也不接受更深的关系。
+  const childCardsByParent = useMemo(() => childrenByParent(cardList), [cardList])
+  const cardsById = useMemo(() => new Map(cardList.map((card) => [card.id, card])), [cardList])
   const { active, done } = useMemo(() => ({
     active: sortActiveCards(
-      cardList.filter((card) => card.status === 'active'),
+      cardList.filter((card) => card.status === 'active' && isRootCard(card, cardsById)),
       states,
+      childCardsByParent,
     ),
-    done: sortDoneCards(cardList.filter((card) => card.status === 'done')),
-  }), [cardList, states])
+    done: sortDoneCards(cardList.filter((card) => card.status === 'done' && isRootCard(card, cardsById))),
+  }), [cardList, cardsById, childCardsByParent, states])
   const doneFold = foldDoneCards(done, doneWatermark, t)
 
   const mode = useBoardMode(callRemote)
@@ -752,8 +759,11 @@ function BoardPanel({
   const listClass = cinema ? cinemaListClass(scheme) : 'dsh-leader-agent-board-list'
   // 线路图只画进行中的卡：完成区是历史，收在折叠里，不参与拓扑
   const signals = useMemo(
-    () => new Map(active.map((card) => [card.id, cardSignal(card, states)])),
-    [active, states],
+    () => new Map(active.map((card) => [
+      card.id,
+      cardSignal(card, states, childCardsByParent.get(card.id) ?? []),
+    ])),
+    [active, states, childCardsByParent],
   )
   const runningCount = useMemo(
     () => [...signals.values()].filter((signal) => signal === 'running').length,
@@ -764,13 +774,19 @@ function BoardPanel({
   // 一直是 running，只有槽位状态能触发支线重画
   const railKey = useMemo(
     () => `${mode}|${scheme}|${active.map((card) => {
-      const slotStates = slotViewsForCard(card, states)
+      const slotStates = [
+        ...slotViewsForCard(card, states),
+        ...(childCardsByParent.get(card.id) ?? []).flatMap((child) => slotViewsForCard(child, states)),
+      ]
         .filter((slot) => slot.sessionId !== '')
         .map((slot) => slot.state)
         .join(',')
-      return `${card.id}:${signals.get(card.id)}:${slotStates}`
+      const childStates = (childCardsByParent.get(card.id) ?? [])
+        .map((child) => `${child.id}:${child.status}`)
+        .join(',')
+      return `${card.id}:${signals.get(card.id)}:${slotStates}:${childStates}`
     }).join('|')}`,
-    [mode, scheme, active, states, signals],
+    [mode, scheme, active, states, signals, childCardsByParent],
   )
 
   const openSession = useCallback((targetSessionId) => {
@@ -976,6 +992,7 @@ function BoardPanel({
             active.map((card) => createElement(BoardCard, {
               key: card.id,
               card,
+              childCards: childCardsByParent.get(card.id),
               states,
               now,
               slotLabels,
@@ -1018,6 +1035,7 @@ function BoardPanel({
                   doneFold.rows.map((card) => createElement(BoardCard, {
                     key: card.id,
                     card,
+                    childCards: childCardsByParent.get(card.id),
                     states,
                     now,
                     slotLabels,

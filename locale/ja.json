@@ -4,6 +4,8 @@
     "description": "あなたは決めるだけ。Leader がタスクを分解して割り当て、完了まで見届け、レビューを回します。すべてのタスクはプロジェクトのボードに残ります。"
   },
   "ui": {
+    "board.child.badge": "サブタスク",
+    "board.children.toggle": "サブタスクを開閉",
     "board.delete.title": "カードを削除",
     "board.done": "完了",
     "board.empty.doneHintNamed": "「{project}」のカードはすべて完了しました",
@@ -40,6 +42,7 @@
     "board.state.empty": "未割り当て",
     "board.state.idle": "待機中",
     "board.state.none": "シグナルなし",
+    "board.state.ready": "受け入れ待ち",
     "board.state.running": "実行中",
     "board.state.unknown": "状態不明",
     "board.state.unread": "未読",
@@ -236,8 +239,8 @@
     "settings.autoResume.invalid": "{min}–{max} の整数を入力してください。",
     "settings.autoResume.loadFailed": "設定の読み込みに失敗しました：{message}",
     "settings.autoResume.retry": "再試行",
-    "settings.autoResume.saved": "保存しました",
     "settings.autoResume.saveFailed": "保存に失敗しました：{message}",
+    "settings.autoResume.saved": "保存しました",
     "settings.autoResume.title": "自動再開",
     "settings.autoResume.unit": "回",
     "slot.dev": "開発",

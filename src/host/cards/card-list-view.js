@@ -168,6 +168,114 @@ function renderKind(card) {
 }
 
 /**
+ * 父子关系索引：父卡查找表与反向派生的直接子卡表。
+ *
+ * 子卡列表不落盘，每次都从全量卡片反向派生；看板与工具视图都走同一口径。
+ *
+ * @param {readonly object[]} cards - 全部卡片
+ * @returns {{ byId: Map<string, object>, childrenByParent: Map<string, object[]> }} 索引
+ */
+export function buildCardRelations(cards) {
+  const byId = new Map(cards.map((card) => [card.id, card]))
+  /** @type {Map<string, object[]>} */
+  const childrenByParent = new Map()
+  for (const card of cards) {
+    if (typeof card?.parentId !== 'string' || card.parentId === '') continue
+    const list = childrenByParent.get(card.parentId) ?? []
+    list.push(card)
+    childrenByParent.set(card.parentId, list)
+  }
+  for (const list of childrenByParent.values()) {
+    list.sort((left, right) => (left.number ?? 0) - (right.number ?? 0))
+  }
+  return { byId, childrenByParent }
+}
+
+/**
+ * 一张卡引用在文本里的省略写法：编号、标题与状态。
+ *
+ * @param {object} card - 卡片
+ * @returns {string} 引用文本
+ */
+function cardRef(card) {
+  return `#${card.number ?? '?'} ${card.title ?? ''}[${card.status ?? 'active'}]`
+}
+
+/**
+ * 关系摘要：只给身份字段，不带规格与链接。
+ *
+ * @param {object} card - 卡片
+ * @returns {{ cardId: string, number: number, title: string, status: string }} 摘要
+ */
+function relationSummary(card) {
+  return {
+    cardId: String(card.id),
+    number: typeof card.number === 'number' ? card.number : 0,
+    title: String(card.title ?? ''),
+    status: String(card.status ?? 'active'),
+  }
+}
+
+/**
+ * 一张卡的父子关系摘要（供 `read_card` 的单卡输出使用）。
+ *
+ * @param {object} card - 卡片
+ * @param {readonly object[]} cards - 全部卡片
+ * @returns {{ parentId?: string, parent?: object, children: object[] }} 关系摘要
+ */
+export function cardRelationSummaries(card, cards) {
+  const { byId, childrenByParent } = buildCardRelations(cards)
+  const parent = typeof card?.parentId === 'string' ? byId.get(card.parentId) : undefined
+  return {
+    ...typeof card?.parentId === 'string' && card.parentId !== '' ? { parentId: card.parentId } : {},
+    ...parent === undefined ? {} : { parent: relationSummary(parent) },
+    children: (childrenByParent.get(card.id) ?? []).map(relationSummary),
+  }
+}
+
+/**
+ * 父子关系行：父卡与直接子卡都要显式成行。
+ *
+ * 省略会让模型把「没有父子关系」读成「工具不给关系」，而「这张卡该挂在谁下面」
+ * 正是它会做的下一步动作。父卡引用悬空时如实标注，不静默当成没有父卡。
+ *
+ * @param {object} card - 卡片
+ * @param {{ byId: Map<string, object>, childrenByParent: Map<string, object[]> }} relations - 关系索引
+ * @returns {string[]} 关系行
+ */
+function renderRelations(card, relations) {
+  const lines = []
+  if (typeof card?.parentId === 'string' && card.parentId !== '') {
+    const parent = relations.byId.get(card.parentId)
+    lines.push(`  parent: ${parent === undefined ? `cardId=${card.parentId}（父卡不存在）` : `${cardRef(parent)}（cardId: ${parent.id}）`}`)
+  }
+  const children = relations.childrenByParent.get(card.id) ?? []
+  if (children.length > 0) {
+    lines.push(`  children: ${children.map((child) => `${cardRef(child)}（cardId: ${child.id}）`).join(' · ')}`)
+  }
+  return lines
+}
+
+/**
+ * 用关系摘要渲染父子行。
+ *
+ * @param {{ parentId?: string, parent?: object, children?: object[] }} relations - 关系摘要
+ * @returns {string[]} 关系行
+ */
+function renderRelationSummaries(relations) {
+  const lines = []
+  if (relations?.parent !== undefined) {
+    lines.push(`  parent: ${cardRef(relations.parent)}（cardId: ${relations.parent.cardId}）`)
+  } else if (typeof relations?.parentId === 'string' && relations.parentId !== '') {
+    lines.push(`  parent: cardId=${relations.parentId}（父卡不存在）`)
+  }
+  if (Array.isArray(relations?.children) && relations.children.length > 0) {
+    lines.push(`  children: ${relations.children.map((child) => `${cardRef(child)}（cardId: ${child.cardId}）`).join(' · ')}`)
+  }
+  return lines
+}
+
+/**
  * 链接列表摘要：只给身份（标签），地址与用途留给单卡查询。
  *
  * @param {object} card - 卡片
@@ -253,11 +361,14 @@ function renderSlots(card, notes = {}) {
  * 列表模式单卡摘要。
  *
  * @param {object} card - 卡片
+ * @param {Record<string, string>} [notes] - 会话 id → 活性附注
+ * @param {{ byId: Map<string, object>, childrenByParent: Map<string, object[]> }} relations - 关系索引
  * @returns {string[]} 摘要行
  */
-function renderCardBrief(card, notes) {
+function renderCardBrief(card, notes, relations) {
   const lines = [cardHeading(card)]
   lines.push(renderKind(card))
+  lines.push(...renderRelations(card, relations))
   lines.push(`  spec: ${hasSpec(card) ? '有' : '无'}`)
   lines.push(`  links: ${summarizeLinks(card)}`)
   const slots = renderSlots(card, notes)
@@ -269,11 +380,14 @@ function renderCardBrief(card, notes) {
  * 单卡模式：规格与链接全文。
  *
  * @param {object} card - 卡片
+ * @param {Record<string, string>} [notes] - 会话 id → 活性附注
+ * @param {{ byId: Map<string, object>, childrenByParent: Map<string, object[]> }} relations - 关系索引
  * @returns {string[]} 详情行
  */
-function renderCardDetail(card, notes) {
+function renderCardDetail(card, notes, relations) {
   const lines = [cardHeading(card)]
   lines.push(renderKind(card))
+  lines.push(...renderRelations(card, relations))
   if (hasSpec(card)) {
     lines.push('  spec:', ...card.spec.split('\n').map((line) => `    ${line}`))
   }
@@ -338,11 +452,13 @@ export function sliceSpec(spec, offset = 0) {
  *
  * @param {object} card - 卡片
  * @param {{ offset: number, chars: number, total: number, hasMore: boolean, nextOffset?: number }} specPage - 规格窗口
+ * @param {{ parentId?: string, parent?: object, children?: object[] }} [relations] - 关系摘要；缺省不渲染父子行
  * @returns {string} 给模型看的文本
  */
-export function renderCardDetailText(card, specPage) {
+export function renderCardDetailText(card, specPage, relations) {
   const lines = [cardHeading(card)]
   lines.push(renderKind(card))
+  if (relations !== undefined) lines.push(...renderRelationSummaries(relations))
   if (card.status === 'archived') {
     lines.push('  这张卡已归档，归档是终态：没有新活可接，也不要再改它。')
   }
@@ -378,10 +494,11 @@ export function renderCardDetailText(card, specPage) {
  * @returns {string} 给模型看的文本
  */
 export function renderCardList(cards, query, slotNotes = {}) {
+  const relations = buildCardRelations(cards)
   if (query.cardId !== undefined) {
     const found = cards.find((card) => card.id === query.cardId)
     if (found === undefined) return `卡片不存在：cardId=${query.cardId}`
-    return renderCardDetail(found, slotNotes).join('\n')
+    return renderCardDetail(found, slotNotes, relations).join('\n')
   }
   const { page, total, counts } = selectCards(cards, query)
   // 「项目」与「全库」是两种范围，措辞要跟着变：把全库说成「项目」会让模型
@@ -405,7 +522,7 @@ export function renderCardList(cards, query, slotNotes = {}) {
   const blocks = []
   let used = header.length
   for (const card of page) {
-    const block = renderCardBrief(card, slotNotes).join('\n')
+    const block = renderCardBrief(card, slotNotes, relations).join('\n')
     // 逐卡累加，超预算就从这里截断（宁可少给几张，也不整页灌进上下文）
     if (blocks.length > 0 && used + block.length > LIST_MAX_CHARS) break
     blocks.push(block)

@@ -51,6 +51,30 @@ export function renderCardContext({ sessionId, cardIndex }) {
     if (binding.status === 'archived') {
       lines.push('', '这张卡已归档，归档是终态：没有新活可接，也不要再改它。')
     }
+    // 父子关系只给一层：父卡摘要让子卡知道自己为谁服务；先绑槽位后挂子卡的
+    // 卡也会带着子卡列表进入 cardIndex，父卡分支因此可达。更深的链不会出现在
+    // 这里——存储层也拒绝写入。
+    if (binding.parent !== null && typeof binding.parent === 'object') {
+      const parent = binding.parent
+      lines.push(
+        '',
+        `父卡：#${parent.number} ${parent.title}（状态 ${parent.status}，cardId: ${parent.cardId}）。`
+        + '父卡同样可能有自己的执行者；父卡完成仍要求全部直接子卡 done，之后由 leader 显式完成父卡。',
+      )
+    }
+    const children = Array.isArray(binding.children) ? binding.children : []
+    if (children.length > 0) {
+      lines.push(
+        '',
+        '### 直接子卡',
+        '',
+        '（全部直接子卡 done 后本卡才允许完成；本卡自己也可以绑定执行者。）',
+        '',
+      )
+      for (const child of children) {
+        lines.push(`- #${child.number} ${child.title}（状态 ${child.status}，cardId: ${child.cardId}）`)
+      }
+    }
     const spec = typeof binding.spec === 'string' ? binding.spec.trim() : ''
     if (spec !== '') lines.push('', '### 规格', '', spec)
     const links = Array.isArray(binding.links) ? binding.links : []

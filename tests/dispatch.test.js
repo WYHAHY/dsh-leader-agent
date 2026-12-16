@@ -1985,6 +1985,32 @@ test('spawn_worker 带卡时拒绝已关闭或已归档的卡，不建会话', a
   }
 })
 
+test('spawn_worker 可以把含直接子卡的父卡绑给 worker', async () => {
+  const fixture = createFixture()
+  const home = await makeTempDir('dsh-leader-agent-dispatch-')
+  const cards = createCardStore({ home })
+  const dispatcher = makeDispatcher({
+    ctx: fixture.ctx,
+    store: createNotificationStore({ home }),
+    workers: fixture.workers,
+    bindCardSlot: (input) => cards.bindSlot(input),
+    getCard: (cardId) => cards.get(cardId),
+    resolveProject: async () => ({ id: 'project-a' }),
+  })
+  const parent = await cards.create({ title: '父卡', projectId: 'project-a' })
+  await cards.create({ title: '子卡', parentId: parent.id, projectId: 'project-a' })
+
+  const record = await dispatcher.dispatch({
+    parent: createParent('parent-a', fixture.delivered),
+    name: '实现派工',
+    cardId: parent.id,
+    slot: 'dev',
+    signal: new AbortController().signal,
+  })
+  assert.equal(fixture.spawned.length, 1)
+  assert.equal((await cards.get(parent.id)).slots.dev.sessionId, record.childId)
+})
+
 test('绑定失败回滚时不做呈现：不改标题、不挂工作区', async () => {
   const fixture = createFixture()
   const home = await makeTempDir('dsh-leader-agent-dispatch-')

@@ -15,6 +15,7 @@ import {
   LIST_DEFAULT_LIMIT,
   LIST_MAX_LIMIT,
   SPEC_PAGE_CHARS,
+  cardRelationSummaries,
   parseListQuery,
   renderCardDetailText,
   renderCardList,
@@ -54,6 +55,27 @@ function optionalNumber(value, label) {
     throw new Error(`卡片工具: ${label} 必须是数字`)
   }
   return value
+}
+
+/**
+ * 解析父卡引用：`#126` / `126` 按项目内编号查 cardId，其余视为 cardId。
+ *
+ * 与 candyapp 的 `resolveParentIdInput` 同口径：编号归一化只在工具面做，存储层
+ * 只认 cardId。按项目过滤，跨项目编号按不存在处理。
+ *
+ * @param {string} value - 父卡引用
+ * @param {{ list: (filter?: object) => Promise<object[]> }} store - 卡片存储
+ * @param {string} projectId - 调用方项目 id；无归属时为空串
+ * @returns {Promise<string>} 解析后的 cardId
+ */
+async function resolveParentRef(value, store, projectId) {
+  const match = /^#?(\d+)$/.exec(value)
+  if (match === null) return value
+  const number = Number(match[1])
+  const cards = await store.list({ projectId })
+  const card = cards.find((item) => item.number === number)
+  if (card === undefined) throw new Error(`编号 #${number} 的卡片不存在`)
+  return card.id
 }
 
 /** 卡片分类标签的最大字符数。 */
@@ -156,6 +178,7 @@ function cardSchema() {
       spec: { type: 'string' },
       kind: { type: 'string' },
       status: { type: 'string', enum: ['active', 'done', 'archived'] },
+      parentId: { type: 'string', description: '父卡 id；只支持一层子任务' },
       links: { type: 'array', items: linkSchema() },
       slots: slotsSchema(),
       sortOrder: { type: 'number' },
@@ -164,6 +187,23 @@ function cardSchema() {
       updatedAt: { type: 'number' },
     },
     required: ['id', 'number', 'revision', 'title', 'status', 'createdAt', 'updatedAt'],
+  }
+}
+
+/**
+ * 父子关系摘要的 JSON Schema（读卡输出的附注）。
+ * @returns {object} schema
+ */
+function cardRelationSchema() {
+  return {
+    type: 'object',
+    properties: {
+      cardId: { type: 'string' },
+      number: { type: 'number' },
+      title: { type: 'string' },
+      status: { type: 'string' },
+    },
+    required: ['cardId', 'number', 'title', 'status'],
   }
 }
 
@@ -408,14 +448,15 @@ function assertCardCreator(sessionId, isWorkerSession) {
  * @param {string | undefined} input.spec - 要写入的规格
  * @param {string | undefined} input.title - 要写入的标题
  * @param {string | undefined} input.kind - 要写入的分类
+ * @param {string | null | undefined} input.parentId - 要写入的父子关系
  * @param {number | undefined} input.sortOrder - 要写入的手动排序序号
  * @param {object} options - 判定依赖
  * @param {((sessionId: string | undefined) => boolean) | undefined} options.isWorkerSession - worker 判定
  * @param {((sessionId: string) => Promise<object[]>) | undefined} options.cardBindingsOf - 会话的卡片绑定
  * @returns {Promise<void>} 范围校验通过
- * @throws {Error} 目标卡不在 worker 的绑定里，或试图改槽位绑定、改状态、改规格、改标题、改分类、改排序
+ * @throws {Error} 目标卡不在 worker 的绑定里，或试图改槽位绑定、改状态、改规格、改标题、改分类、改父子关系、改排序
  */
-async function assertWorkerCardScope(sessionId, { cardId, slots, status, spec, title, kind, sortOrder }, { isWorkerSession, cardBindingsOf }) {
+async function assertWorkerCardScope(sessionId, { cardId, slots, status, spec, title, kind, parentId, sortOrder }, { isWorkerSession, cardBindingsOf }) {
   if (typeof isWorkerSession !== 'function' || isWorkerSession(sessionId) !== true) return
   if (slots !== undefined) {
     throw new Error('update_card: worker 不能改卡片的槽位绑定——换执行者请在 leader 会话里做')
@@ -431,6 +472,9 @@ async function assertWorkerCardScope(sessionId, { cardId, slots, status, spec, t
   }
   if (kind !== undefined) {
     throw new Error('update_card: worker 不能改卡片分类——分类是 leader 对任务流的归类，交付物挂到 links、进展写进回报')
+  }
+  if (parentId !== undefined) {
+    throw new Error('update_card: worker 不能改父子关系——拆解与验收是 leader 的动作，交付物挂到 links、进展写进回报')
   }
   if (sortOrder !== undefined) {
     throw new Error('update_card: worker 不能改卡片排序——排序是 leader 对看板的组织动作，交付物挂到 links、进展写进回报')
@@ -459,7 +503,7 @@ export function createCreateCardTool({ store, resolveProject, canWrite, isWorker
   return {
     name: 'create_card',
     description:
-      '建立一张任务看板卡片。卡片是 leader 维护的任务事实，编号自动分配且永不复用，可用返回的 number 引用。worker 不建卡：新任务由 leader 建卡并派工。',
+      '建立一张任务看板卡片。卡片是 leader 维护的任务事实，编号自动分配且永不复用，可用返回的 number 引用。worker 不建卡：新任务由 leader 建卡并派工。可用 parentId 建成子任务；父卡也可以绑定执行者，全部直接子卡 done 后才允许完成。',
     parameters: {
       type: 'object',
       properties: {
@@ -471,6 +515,10 @@ export function createCreateCardTool({ store, resolveProject, canWrite, isWorker
         kind: {
           type: 'string',
           description: `分类标签：卡面头部显示在编号后的短标签（如「研发」「方案」「文档」），最长 ${KIND_MAX_CHARS} 个字符、不能换行；省略即未分类。同一项目的卡用同一套分类名，卡面才能扫读。`,
+        },
+        parentId: {
+          type: 'string',
+          description: '父卡引用（可选）：cardId 或编号（#126 / 126），仅限同项目。把这张卡建成子任务。父卡是聚合容器：全部直接子卡 done 后才允许完成；父卡同样可以绑定执行者。只支持一层子任务：parentId 必须指向一张没有父卡的卡。',
         },
         links: {
           type: 'array',
@@ -501,7 +549,7 @@ export function createCreateCardTool({ store, resolveProject, canWrite, isWorker
       },
     },
     async execute(args, exec) {
-      const input = /** @type {{ title: string, spec?: string, kind?: string, links?: object[], slots?: object, checkpoint?: unknown }} */ (args)
+      const input = /** @type {{ title: string, spec?: string, kind?: string, links?: object[], slots?: object, parentId?: string, checkpoint?: unknown }} */ (args)
       await assertCardWriter(exec.agent?.id, canWrite)
       assertCardCreator(exec.agent?.id, isWorkerSession)
       if (typeof input.title !== 'string' || input.title.trim() === '') {
@@ -514,11 +562,18 @@ export function createCreateCardTool({ store, resolveProject, canWrite, isWorker
       }
       const spec = optionalString(input.spec, 'spec')
       const kind = normalizeKind(input.kind)
+      const parentId = optionalString(input.parentId, 'parentId')
+      if (parentId !== undefined && parentId.trim() === '') {
+        throw new Error('create_card: parentId 不能为空；不建子任务时省略这个字段')
+      }
       const links = input.links === undefined ? undefined : normalizeLinks(input.links)
       const slots = input.slots === undefined ? undefined : normalizeSlots(input.slots)
       // 卡片归属项目由宿主按调用方会话判定，模型不传项目参数：模型未必知道自己是
       // 在哪个项目的语境里调用工具，判据交给会话这一侧的事实更可靠。
       const project = await resolveProject?.(exec.agent?.id)
+      const resolvedParentId = parentId === undefined
+        ? undefined
+        : await resolveParentRef(parentId.trim(), store, project?.id ?? '')
       const card = await store.create({
         title: input.title.trim(),
         ...spec === undefined ? {} : { spec },
@@ -526,6 +581,7 @@ export function createCreateCardTool({ store, resolveProject, canWrite, isWorker
         ...kind === undefined || kind === '' ? {} : { kind },
         ...links === undefined ? {} : { links },
         ...slots === undefined ? {} : { slots },
+        ...resolvedParentId === undefined ? {} : { parentId: resolvedParentId },
         ...project === undefined ? {} : { projectId: project.id },
         ...exec.agent?.id === undefined ? {} : { createdBy: exec.agent.id },
       })
@@ -624,7 +680,7 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
   return {
     name: 'update_card',
     description:
-      '更新一张任务看板卡片。带 expectedRevision 时做乐观并发校验，版本不符即报错，需重新读卡再改。链接用 addLinks 增量追加（不会覆盖别人刚写的条目），整份替换才用 links。归档是终态，不能再改。卡片按项目归属，只能改本项目的卡；worker 只能改自己挂着的卡，且不能改状态、规格、标题、分类、排序与槽位绑定。',
+      '更新一张任务看板卡片。带 expectedRevision 时做乐观并发校验，版本不符即报错，需重新读卡再改。链接用 addLinks 增量追加（不会覆盖别人刚写的条目），整份替换才用 links。parentId 传父卡引用（cardId 或编号 #126 / 126）可挂成子任务、传 null 解除、省略不动；只支持一层子任务。归档是终态，不能再改。卡片按项目归属，只能改本项目的卡；worker 只能改自己挂着的卡，且不能改状态、规格、标题、分类、排序、父子关系与槽位绑定。',
     parameters: {
       type: 'object',
       properties: {
@@ -658,6 +714,10 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
           ...slotsSchema(),
           description: '新的槽位绑定（整体替换）。槽位名与项目 SLOTS.md 的 `## <槽位名>` 一致，是小写 ASCII 机器标识（字母、数字、下划线、连字符，最长 32 字符），不是显示名。',
         },
+        parentId: {
+          type: ['string', 'null'],
+          description: '父子关系三态：传父卡引用（cardId 或编号 #126 / 126）把本卡挂到该父卡下（只限同项目、该父卡没有父卡）、传 null 解除父子关系、省略不动。只支持一层子任务；全部直接子卡 done 后才允许把父卡置 done，父卡同样可以绑定执行者。',
+        },
         sortOrder: { type: 'number', description: '手动排序序号（小的在前）。' },
       },
       required: ['id'],
@@ -687,7 +747,7 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
       },
     },
     async execute(args, exec) {
-      const input = /** @type {{ id: string, expectedRevision?: number, title?: string, spec?: string, kind?: string, status?: string, links?: object[], addLinks?: object[], slots?: object, sortOrder?: number, checkpoint?: unknown }} */ (args)
+      const input = /** @type {{ id: string, expectedRevision?: number, title?: string, spec?: string, kind?: string, status?: string, links?: object[], addLinks?: object[], slots?: object, parentId?: string | null, sortOrder?: number, checkpoint?: unknown }} */ (args)
       await assertCardWriter(exec.agent?.id, canWrite)
       if (typeof input.id !== 'string' || input.id.trim() === '') {
         throw new Error('update_card: id 不能为空')
@@ -703,6 +763,17 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
       }
       if (input.title !== undefined && (typeof input.title !== 'string' || input.title.trim() === '')) {
         throw new Error('update_card: title 不能为空')
+      }
+      // parentId 三态：字符串设置/替换、null 解除、省略不动。空串不是合法值——
+      // 解除关系有明确的 null，空串只会让调用方以为写成功了。
+      let parentId
+      if (input.parentId === null) {
+        parentId = null
+      } else if (input.parentId !== undefined) {
+        if (typeof input.parentId !== 'string' || input.parentId.trim() === '') {
+          throw new Error('update_card: parentId 必须是父卡 id 字符串或 null（null 表示解除父子关系）')
+        }
+        parentId = input.parentId.trim()
       }
       const spec = optionalString(input.spec, 'spec')
       const links = input.links === undefined ? undefined : normalizeLinks(input.links)
@@ -736,11 +807,14 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
       // 让它以为改短一点就能改。
       await assertWorkerCardScope(
         exec.agent?.id,
-        { cardId: input.id.trim(), slots, status: input.status, spec, title: input.title, kind: input.kind, sortOrder },
+        { cardId: input.id.trim(), slots, status: input.status, spec, title: input.title, kind: input.kind, parentId, sortOrder },
         { isWorkerSession, cardBindingsOf },
       )
       const previousSlots = existing?.slots
       const kind = normalizeKind(input.kind)
+      const resolvedParentId = parentId === undefined || parentId === null
+        ? parentId
+        : await resolveParentRef(parentId, store, project?.id ?? '')
       const card = await store.update({
         id: input.id.trim(),
         ...input.expectedRevision === undefined ? {} : { expectedRevision: input.expectedRevision },
@@ -751,6 +825,7 @@ export function createUpdateCardTool({ store, resolveProject, canWrite, isWorker
         ...links === undefined ? {} : { links },
         ...addLinks === undefined ? {} : { addLinks },
         ...slots === undefined ? {} : { slots },
+        ...resolvedParentId === undefined ? {} : { parentId: resolvedParentId },
         ...sortOrder === undefined ? {} : { sortOrder },
       })
       warnCommentAnchors(logger, card, 'links', links)
@@ -932,7 +1007,7 @@ export function createReadCardTool({ store, resolveProject, isWorkerSession, car
   return {
     name: 'read_card',
     description:
-      `读一张任务卡的当前事实：标题、状态、规格、链接、槽位与 revision。不传 cardId 与 number 时读这个 worker 被分配的卡——只有唯一绑定时直接返回，没绑卡或同时挂着多张都会报错并给出下一步。规格按 ${SPEC_PAGE_CHARS} 码点分页，长规格用返回的 specPage.nextOffset 作为 specOffset 续读直到读全；改卡前确认 revision 也用它，它读的是落盘真源，不是注入快照。`,
+      `读一张任务卡的当前事实：标题、状态、规格、链接、槽位、父子关系与 revision。不传 cardId 与 number 时读这个 worker 被分配的卡——只有唯一绑定时直接返回，没绑卡或同时挂着多张都会报错并给出下一步。规格按 ${SPEC_PAGE_CHARS} 码点分页，长规格用返回的 specPage.nextOffset 作为 specOffset 续读直到读全；改卡前确认 revision 也用它，它读的是落盘真源，不是注入快照。`,
     parameters: {
       type: 'object',
       properties: {
@@ -966,12 +1041,21 @@ export function createReadCardTool({ store, resolveProject, isWorkerSession, car
             },
             required: ['offset', 'chars', 'total', 'hasMore'],
           },
+          relations: {
+            type: 'object',
+            properties: {
+              parentId: { type: 'string' },
+              parent: cardRelationSchema(),
+              children: { type: 'array', items: cardRelationSchema() },
+            },
+            required: ['children'],
+          },
         },
-        required: ['card', 'specPage'],
+        required: ['card', 'specPage', 'relations'],
       },
       render(args, value) {
-        const result = /** @type {{ card: object, specPage: object }} */ (value)
-        return [{ type: 'text', text: renderCardDetailText(result.card, result.specPage) }]
+        const result = /** @type {{ card: object, specPage: object, relations: object }} */ (value)
+        return [{ type: 'text', text: renderCardDetailText(result.card, result.specPage, result.relations) }]
       },
     },
     async execute(args, exec) {
@@ -981,10 +1065,14 @@ export function createReadCardTool({ store, resolveProject, isWorkerSession, car
       const card = await resolveReadTargetCard({ sessionId, input, store, cardBindingsOf })
       await assertReadScope({ sessionId, card, resolveProject })
       const specPage = sliceSpec(card.spec, input.specOffset === undefined ? 0 : input.specOffset)
+      // 父子关系是单卡读的增量事实：worker 找回自己的卡时也要知道它挂在谁下面、
+      // 有哪些直接子卡（只给身份，不给别人的规格）。
+      const relations = cardRelationSummaries(card, await store.list())
       return {
         // `spec` 是本页片段，不是全文：`specPage` 说明窗口位置，调用方按它续读。
         card: { ...card, spec: specPage.text },
         specPage,
+        relations,
       }
     },
   }

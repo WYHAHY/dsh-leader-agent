@@ -163,6 +163,28 @@ test('列表视图：超预算按卡截断并给续页位置', () => {
   assert.match(rendered, /本页显示 \d+\/20 张/)
 })
 
+test('列表视图：父子摘要会提前触发截断，offset 按实际渲染张数续页', () => {
+  const parent = card({ id: 'parent', number: 1, title: '父', updatedAt: 2_000 })
+  const unrelated = card({ id: 'other', number: 2, title: '别的卡', updatedAt: 1_000 })
+  const children = Array.from({ length: 200 }, (_, index) => card({
+    id: `child-${index}`,
+    number: index + 3,
+    title: '子任务',
+    parentId: 'parent',
+    updatedAt: 100 - index,
+  }))
+  const cards = [parent, unrelated, ...children]
+
+  const first = renderCardList(cards, query({ status: 'all', limit: 2 }))
+  assert.match(first, /children:/)
+  assert.match(first, new RegExp(`输出超过 ${LIST_MAX_CHARS} 字符上限`))
+  assert.match(first, /本页显示 1\/2 张，用 offset=1 继续/)
+
+  const second = renderCardList(cards, query({ status: 'all', limit: 2, offset: 1 }))
+  assert.doesNotMatch(second, /^# #1 父 \[active\] cardId: parent\b/m)
+  assert.match(second, /cardId: other\b/)
+})
+
 test('列表视图：单卡查询给出完整事实', () => {
   const cards = [card({ slots: { dev: { sessionId: 'session-1' } } })]
   const detail = renderCardList(cards, query({ cardId: 'card-1' }))
