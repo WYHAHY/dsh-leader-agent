@@ -1,6 +1,6 @@
 {
   "name": "dsh-leader-agent",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Leader-driven dispatch for DeepSeek Harness: protocol skills, project bootstrap, and a delivery board.",
   "type": "module",
   "main": "index.js",
